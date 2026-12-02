@@ -130,7 +130,11 @@ jobs:
               )
               preferred = [mirror for mirror in cloud_mirrors if mirror in lines]
               archive = 'https://archive.ubuntu.com/ubuntu/\tpriority:2\n'
-              if len(preferred) == 1 and lines.count(preferred[0]) == 1 and lines.count(archive) == 1:
+              active = [line for line in lines if line.strip() and not line.lstrip().startswith('#')]
+              allowed = (*cloud_mirrors, archive, 'https://security.ubuntu.com/ubuntu/\tpriority:3\n')
+              identities = [line.rstrip('\r\n') for line in active]
+              known_layout = all(line in allowed for line in active) and len(identities) == len(set(identities))
+              if known_layout and len(preferred) == 1 and lines.count(archive) == 1:
                   cloud = preferred[0]
                   lines[lines.index(cloud)] = cloud[:-2] + '2\n'
                   lines[lines.index(archive)] = archive[:-2] + '1\n'

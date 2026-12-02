@@ -44,6 +44,12 @@ test('actual browser CI Python matches APT tab metadata and changes only trusted
       // Repeated, missing, ambiguous and unfamiliar entries retain their original bytes.
       for (const unchanged of [expected, `${original}${cloud}\n`, `${original}${archive}\n`,
         ...mirrors.filter((other) => other !== cloud).map((other) => `${original}${other}\n`),
+        `${original}${cloud}`, `${original}${archive}`,
+        `${original}http://eu-west-1.ec2.archive.ubuntu.com/ubuntu/\tpriority:1\n`,
+        `${original}https://unknown.invalid/ubuntu/\tpriority:4\n`,
+        ...mirrors.map((other) => `${original}${other.replace('priority:1', 'priority:bad')}\n`),
+        `${original}https://security.ubuntu.com/ubuntu/\tpriority:3`,
+        original.trimEnd(),
         original.replace(archive, 'https://unknown.invalid/'),
         original.replace(cloud, 'http://unknown.invalid/ubuntu/\tpriority:1'),
         original.replace(cloud, 'http://eu-west-1.ec2.archive.ubuntu.com/ubuntu/\tpriority:1'),
