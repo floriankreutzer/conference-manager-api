@@ -293,6 +293,7 @@ jobs:
               cloud_mirrors = (
                   'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n',
                   'http://us-east-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1\n',
+                  'http://us-west-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1\n',
               )
               preferred = [mirror for mirror in cloud_mirrors if mirror in lines]
               archive = 'https://archive.ubuntu.com/ubuntu/\tpriority:2\n'

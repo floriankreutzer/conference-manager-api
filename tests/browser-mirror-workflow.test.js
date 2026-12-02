@@ -19,6 +19,8 @@ test('actual browser CI Python matches APT tab metadata and changes only trusted
   const file = path.join(directory, 'apt-mirrors.txt');
   const azure = 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1';
   const aws = 'http://us-east-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1';
+  const west = 'http://us-west-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1';
+  const mirrors = [azure, aws, west];
   const archive = 'https://archive.ubuntu.com/ubuntu/\tpriority:2';
   const execute = () => {
     const isolated = source.replace("'/etc/apt/apt-mirrors.txt'", JSON.stringify(file));
@@ -28,7 +30,7 @@ test('actual browser CI Python matches APT tab metadata and changes only trusted
     return result.stdout;
   };
   try {
-    for (const cloud of [azure, aws]) {
+    for (const cloud of mirrors) {
       const original = `# trusted runner mirrors\n${cloud}\n${archive}\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n`;
       await writeFile(file, original);
       assert.match(execute(), /official Ubuntu HTTPS mirror first/);
@@ -41,9 +43,10 @@ test('actual browser CI Python matches APT tab metadata and changes only trusted
       assert.equal(await readFile(file, 'utf8'), comments + expected);
       // Repeated, missing, ambiguous and unfamiliar entries retain their original bytes.
       for (const unchanged of [expected, `${original}${cloud}\n`, `${original}${archive}\n`,
-        `${original}${cloud === azure ? aws : azure}\n`,
+        ...mirrors.filter((other) => other !== cloud).map((other) => `${original}${other}\n`),
         original.replace(archive, 'https://unknown.invalid/'),
         original.replace(cloud, 'http://unknown.invalid/ubuntu/\tpriority:1'),
+        original.replace(cloud, 'http://eu-west-1.ec2.archive.ubuntu.com/ubuntu/\tpriority:1'),
         original.replace(cloud, `# ${cloud}`), original.replaceAll('\t', '\\t'),
         original.replaceAll('\n', '\r\n')]) {
         await writeFile(file, unchanged);
