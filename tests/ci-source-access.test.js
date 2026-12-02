@@ -25,7 +25,7 @@ test('CI uses the supported App identifier input without changing credential cus
   const tokenSteps = [...workflow.matchAll(tokenPattern)];
   assert.equal(tokenSteps.length, 2);
   for (const [, pin, inputs] of tokenSteps) {
-    assert.equal(pin, '64ab729a6294000f5aa4a4bc0b73d1f32bc45510');
+    assert.equal(pin, 'f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc');
     assert.match(inputs, /client-id: \$\{\{ secrets\.CM_CI_READER_APP_ID \}\}/);
     assert.match(inputs, /private-key: \$\{\{ secrets\.CM_CI_READER_PRIVATE_KEY \}\}/);
     assert.match(inputs, /owner: floriankreutzer/);
