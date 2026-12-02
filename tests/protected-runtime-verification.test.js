@@ -35,7 +35,7 @@ const verify = f => verifyProtectedRuntimeArtifacts({ selection: f.selection,
 test('read-only verification accepts independently pinned artifacts without changing the observer allowlist', async t => {
   const f = await verificationFixture(t);
   const before = JSON.stringify(f.selection);
-  assert.equal(OBSERVATION_FRONTEND_COMMIT, '2e452aff6e5d3db6f040065faece0146e1c6ec19');
+  assert.equal(OBSERVATION_FRONTEND_COMMIT, '9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87');
   assert.throws(() => normalizeRuntimeObservationSelection(f.selection), /OBSERVATION_REFUSED/);
   assert.throws(() => normalizeRuntimeObservationPlan({ ...f.selection, securityEpoch: f.plan.securityEpoch }), /OBSERVATION_REFUSED/);
   const report = await verify(f);
@@ -184,10 +184,10 @@ test('the native verification path is fixed-source, owner-only, read-only and ne
   assert.doesNotMatch(workflow, /reconcileProtectedRuntimeObservation|protected-runtime-recurring-observe|protected-runtime-observe\.mjs/);
   assert.match(workflow, /row\.required !== 'ready'/);
   assert.match(workflow, /PROTECTED_RUNTIME_VERIFICATION_REFUSED/);
-  for (const literal of ['4e64ba5d3f8fc94a38cc1af391897ce700d5faa4', '2e452aff6e5d3db6f040065faece0146e1c6ec19',
-    '652c82a3a83a0fb9193b725715134093bec91c933d603ccda385e2e11ae686cf',
-    'd255ec1f24a74d3da66a1c8b1d5ff5da68cdb100a9e879df0498e37907ddc376',
-    'dep-dc2dhke8bjmc73fbp850', 'dep-dc2dhke8bjmc73fbp8s0']) assert.ok(workflow.includes(literal));
+  for (const literal of ['1378c1ae4891fb6a0e9507eb8489a6a82126007a', '9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87',
+    'cc83163a10edb45fb23b47f79cd129b5c45026538e03dc24903e05578e812ac5',
+    'f68fdfb49b61b7caae61894523196b0e1001af45544f844f9fb4f8c291b22c10',
+    'dep-dc89nth5efls73dkpmv0', 'dep-dc89nth5efls73dkpm3g']) assert.ok(workflow.includes(literal));
 });
 
 
