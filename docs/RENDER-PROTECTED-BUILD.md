@@ -4,9 +4,9 @@ Tracking: CO-85, INF-04/05. `render.int.yaml`
 describes both existing protected INT services. The legacy `render.yaml` remains
 a separate CI dependency and must not be synchronized over protected INT.
 
-## Current recovery release selection — 24 November 2026
+## Last observed recovery deployment — 24 November 2026
 
-`render.int.yaml` selects the deployed API source
+The last observed deployed API source is
 `4e64ba5d3f8fc94a38cc1af391897ce700d5faa4` and protected frontend
 `2e452aff6e5d3db6f040065faece0146e1c6ec19` for room-change recovery.
 [The configuration record](QA-20261123-SAAS2-ROOM-RECOVERY-CONFIGURATION.md)
@@ -28,16 +28,21 @@ Acceptance remain separate gates. Earlier R671/Ff89 remains a historical rollbac
 checkpoint; the immediately preceding observed R67527/Fdda63 is retained in the
 new configuration record.
 
-## Prepared Platform CSRF source — 2 December 2026
+## Prepared Platform CSRF release — 2 December 2026
 
 `vendor/protected-frontend` selects frontend
 `9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87` for explicit recovery from a stale
 Platform CSRF proof, as recorded in
 [the source preparation](QA-20261202-PLATFORM-CSRF-SOURCE.md).
-This changes the prepared source, not `render.int.yaml`, runtime pins, artifacts,
-provider receipts or observer qualification. The deployed pair above remains
-current until the separate source/Main, reproducible artifact, configuration,
-provider and live acceptance sequence is completed.
+`render.int.yaml` prepares the separately frozen API source
+`1378c1ae4891fb6a0e9507eb8489a6a82126007a` at
+`release/int-20261202-1378c1a`, with this exact frontend and the independently
+reproduced Customer and Platform manifest digests in
+[the configuration preparation](QA-20261202-PLATFORM-CSRF-CONFIGURATION.md).
+The deployed pair above remains the last observed provider state. A merged
+configuration does not apply the Blueprint or advance observer qualification.
+Complete the separate source/Main, configuration, provider and live acceptance
+gates before recording this pair as deployed.
 
 ## Historical Blueprint adoption — 30 October 2026
 
