@@ -28,6 +28,17 @@ Acceptance remain separate gates. Earlier R671/Ff89 remains a historical rollbac
 checkpoint; the immediately preceding observed R67527/Fdda63 is retained in the
 new configuration record.
 
+## Prepared Platform CSRF source — 2 December 2026
+
+`vendor/protected-frontend` selects frontend
+`9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87` for explicit recovery from a stale
+Platform CSRF proof, as recorded in
+[the source preparation](QA-20261202-PLATFORM-CSRF-SOURCE.md).
+This changes the prepared source, not `render.int.yaml`, runtime pins, artifacts,
+provider receipts or observer qualification. The deployed pair above remains
+current until the separate source/Main, reproducible artifact, configuration,
+provider and live acceptance sequence is completed.
+
 ## Historical Blueprint adoption — 30 October 2026
 
 The existing Blueprint `conference-manager-demo` (`exs-daakihlg1s2s73df6jdg`)
