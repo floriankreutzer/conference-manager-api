@@ -4,7 +4,18 @@ Tracking: CO-85, INF-04/05. `render.int.yaml`
 describes both existing protected INT services. The legacy `render.yaml` remains
 a separate CI dependency and must not be synchronized over protected INT.
 
-## Current verified personal refresh deployment — 3 December 2026
+## Current verified CSV reflow and profile-label deployment — 3 December 2026
+
+Both existing INT services run [API 326a8b6](https://github.com/floriankreutzer/conference-manager-api/commit/326a8b6c5108a4c3aa790a735a9a1701017ca2ab)
+and [protected frontend 102ef9d5](https://github.com/floriankreutzer/conference-manager/commit/102ef9d57cd3fff20ac2805ba71982373740aefe)
+from frozen branch `release/int-20261203-326a8b6`. The
+[deployment and verification record](QA-20261203-CSV-REFLOW-PROFILE-VERIFICATION.md)
+binds both actual receipts, both independently reconstructed manifests and
+all 512 publicly served files. Required readiness was ready at observation time.
+No persisted observer receipt or authenticated Product Acceptance is implied.
+The observer schedule and Blueprint auto-sync remain disabled.
+
+## Historical verified personal refresh deployment — 3 December 2026
 
 Both existing INT services run [API e8ecbcb](https://github.com/floriankreutzer/conference-manager-api/commit/e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e)
 and [protected frontend 513bb38](https://github.com/floriankreutzer/conference-manager/commit/513bb387982919a6afa051ee50410d8370dee01f)

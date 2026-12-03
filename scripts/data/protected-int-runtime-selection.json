@@ -1,22 +1,22 @@
 {
   "environment": "int",
-  "deployedSourceCommit": "e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e",
-  "frontendCommit": "513bb387982919a6afa051ee50410d8370dee01f",
+  "deployedSourceCommit": "326a8b6c5108a4c3aa790a735a9a1701017ca2ab",
+  "frontendCommit": "102ef9d57cd3fff20ac2805ba71982373740aefe",
   "serviceVersion": "cm-int-20261021",
   "customer": {
-    "deploymentReference": "dep-dc8mji6i0phs73d6fp80",
-    "deployedAt": "2026-12-03T13:09:13.323Z",
-    "frontendSha256": "68674b50d0e1429120875d8def35297fdfaf73f6011682126588e9d425eb1e77"
+    "deploymentReference": "dep-dc8rkgtg1s2s73cnqclg",
+    "deployedAt": "2026-12-03T18:52:42.058Z",
+    "frontendSha256": "b088e68f58013d28e065a733ae735d64a59387a893498d4b2abe2a2b40c12240"
   },
   "platform": {
-    "deploymentReference": "dep-dc8mji6i0phs73d6fp6g",
-    "deployedAt": "2026-12-03T13:09:49.662Z",
-    "frontendSha256": "9b534bda1f1c419a7e205bf2faa993e8b1a359e032a6748c31a175b1e6ee37d1"
+    "deploymentReference": "dep-dc8rkgtg1s2s73cnqdd0",
+    "deployedAt": "2026-12-03T18:52:42.128Z",
+    "frontendSha256": "82d408c94b38d42a7e6f93aba65efead63165738cfd030e49cdba3900494e1bd"
   },
   "evidence": {
-    "release": "jira:CO-320",
-    "change": "github:conference-manager-api/pull/447",
-    "rollback": "git:conference-manager-api/1378c1ae4891fb6a0e9507eb8489a6a82126007a",
-    "runbook": "git:conference-manager-api/5dd6c4bc509db7b6cee3008783a3cfca1a0c19f7/docs/QA-20261203-PERSONAL-REFRESH-FOCUS-CONFIGURATION.md"
+    "release": "jira:CO-306",
+    "change": "github:conference-manager-api/pull/450",
+    "rollback": "git:conference-manager-api/e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e",
+    "runbook": "git:conference-manager-api/953eb4b0a3383d0bfc4849f410379c9cf4f7a9e0/docs/QA-20261203-CSV-REFLOW-PROFILE-CONFIGURATION.md"
   }
 }
