@@ -1,22 +1,22 @@
 {
   "environment": "int",
-  "deployedSourceCommit": "1378c1ae4891fb6a0e9507eb8489a6a82126007a",
-  "frontendCommit": "9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87",
+  "deployedSourceCommit": "e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e",
+  "frontendCommit": "513bb387982919a6afa051ee50410d8370dee01f",
   "serviceVersion": "cm-int-20261021",
   "customer": {
-    "deploymentReference": "dep-dc89nth5efls73dkpmv0",
-    "deployedAt": "2026-12-02T22:31:16.709Z",
-    "frontendSha256": "cc83163a10edb45fb23b47f79cd129b5c45026538e03dc24903e05578e812ac5"
+    "deploymentReference": "dep-dc8mji6i0phs73d6fp80",
+    "deployedAt": "2026-12-03T13:09:13.323Z",
+    "frontendSha256": "68674b50d0e1429120875d8def35297fdfaf73f6011682126588e9d425eb1e77"
   },
   "platform": {
-    "deploymentReference": "dep-dc89nth5efls73dkpm3g",
-    "deployedAt": "2026-12-02T22:31:16.608Z",
-    "frontendSha256": "f68fdfb49b61b7caae61894523196b0e1001af45544f844f9fb4f8c291b22c10"
+    "deploymentReference": "dep-dc8mji6i0phs73d6fp6g",
+    "deployedAt": "2026-12-03T13:09:49.662Z",
+    "frontendSha256": "9b534bda1f1c419a7e205bf2faa993e8b1a359e032a6748c31a175b1e6ee37d1"
   },
   "evidence": {
     "release": "jira:CO-320",
-    "change": "github:conference-manager-api/pull/441",
-    "rollback": "git:conference-manager-api/4e64ba5d3f8fc94a38cc1af391897ce700d5faa4",
-    "runbook": "git:conference-manager-api/50ebbcdcd780c391f863bfa7480357653c24c81c/docs/QA-20261202-PLATFORM-CSRF-CONFIGURATION.md"
+    "change": "github:conference-manager-api/pull/447",
+    "rollback": "git:conference-manager-api/1378c1ae4891fb6a0e9507eb8489a6a82126007a",
+    "runbook": "git:conference-manager-api/5dd6c4bc509db7b6cee3008783a3cfca1a0c19f7/docs/QA-20261203-PERSONAL-REFRESH-FOCUS-CONFIGURATION.md"
   }
 }
