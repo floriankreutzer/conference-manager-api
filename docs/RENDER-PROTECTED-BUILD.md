@@ -4,9 +4,34 @@ Tracking: CO-85, INF-04/05. `render.int.yaml`
 describes both existing protected INT services. The legacy `render.yaml` remains
 a separate CI dependency and must not be synchronized over protected INT.
 
-## Last observed recovery deployment — 24 November 2026
+## Current observed Platform CSRF deployment — 2 December 2026
 
-The last observed deployed API source is
+Both existing INT services run API
+`1378c1ae4891fb6a0e9507eb8489a6a82126007a` and protected frontend
+`9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87` from frozen branch
+`release/int-20261202-1378c1a`. The
+[configuration record](QA-20261202-PLATFORM-CSRF-CONFIGURATION.md) identifies
+the source/build inputs; the
+[verification record](QA-20261202-PLATFORM-CSRF-VERIFICATION.md) distinguishes
+completed source/Main qualification, actual provider application and hosted bytes.
+
+Actual successful receipts are Customer `dep-dc89nth5efls73dkpmv0` at
+`2026-12-02T22:31:16.709Z` and Platform `dep-dc89nth5efls73dkpm3g` at
+`2026-12-02T22:31:16.608Z`. At `2026-12-02T22:32:48.030Z`, the canonical
+read-only verifier confirmed all 315 Customer and 197 Platform files against
+the independently qualified artifacts and both exact API identities. Required
+state is ready; optional provider state remains unknown.
+
+Keep Blueprint auto-sync paused. The checked-in observer selection and native
+read-only verifier are being reconciled to these actual receipts through their
+own candidate/review/Main gates. A persisted observation, qualified observer
+variable, recurring collection and complete Product Acceptance are separate
+evidence. The observer schedule remains disabled. No reset, migration, new
+provider input, resource or spending change accompanied this deployment.
+
+## Historical recovery deployment — 24 November 2026
+
+The preceding observed deployed API source was
 `4e64ba5d3f8fc94a38cc1af391897ce700d5faa4` and protected frontend
 `2e452aff6e5d3db6f040065faece0146e1c6ec19` for room-change recovery.
 [The configuration record](QA-20261123-SAAS2-ROOM-RECOVERY-CONFIGURATION.md)
@@ -27,22 +52,6 @@ Observer dispatch, recurring activation, qualification variables and Product
 Acceptance remain separate gates. Earlier R671/Ff89 remains a historical rollback
 checkpoint; the immediately preceding observed R67527/Fdda63 is retained in the
 new configuration record.
-
-## Prepared Platform CSRF release — 2 December 2026
-
-`vendor/protected-frontend` selects frontend
-`9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87` for explicit recovery from a stale
-Platform CSRF proof, as recorded in
-[the source preparation](QA-20261202-PLATFORM-CSRF-SOURCE.md).
-`render.int.yaml` prepares the separately frozen API source
-`1378c1ae4891fb6a0e9507eb8489a6a82126007a` at
-`release/int-20261202-1378c1a`, with this exact frontend and the independently
-reproduced Customer and Platform manifest digests in
-[the configuration preparation](QA-20261202-PLATFORM-CSRF-CONFIGURATION.md).
-The deployed pair above remains the last observed provider state. A merged
-configuration does not apply the Blueprint or advance observer qualification.
-Complete the separate source/Main, configuration, provider and live acceptance
-gates before recording this pair as deployed.
 
 ## Historical Blueprint adoption — 30 October 2026
 
