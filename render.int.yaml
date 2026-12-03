@@ -17,12 +17,12 @@ services:
     region: frankfurt
     numInstances: 1
     repo: https://github.com/floriankreutzer/conference-manager-api
-    branch: release/int-20261203-e8ecbcb
+    branch: release/int-20261203-326a8b6
     autoDeployTrigger: off
     previews:
       generation: off
     buildCommand: >-
-      test "$(git rev-parse HEAD)" = "e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
+      test "$(git rev-parse HEAD)" = "326a8b6c5108a4c3aa790a735a9a1701017ca2ab" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
     startCommand: npm run start:protected:customer
     healthCheckPath: /api/v1/health/ready
     envVars:
@@ -33,9 +33,9 @@ services:
       - key: PROTECTED_ENVIRONMENT
         value: "int"
       - key: PROTECTED_API_COMMIT
-        value: "e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e"
+        value: "326a8b6c5108a4c3aa790a735a9a1701017ca2ab"
       - key: PROTECTED_FRONTEND_COMMIT
-        value: "513bb387982919a6afa051ee50410d8370dee01f"
+        value: "102ef9d57cd3fff20ac2805ba71982373740aefe"
       - key: PROTECTED_CUSTOMER_ORIGIN
         value: "https://conference-manager-demo.onrender.com"
       - key: PROTECTED_PLATFORM_ORIGIN
@@ -70,7 +70,7 @@ services:
       - key: PROTECTED_SERVICE_VERSION
         value: "cm-int-20261021"
       - key: PROTECTED_HOSTED_FRONTEND_SHA256
-        value: "68674b50d0e1429120875d8def35297fdfaf73f6011682126588e9d425eb1e77"
+        value: "b088e68f58013d28e065a733ae735d64a59387a893498d4b2abe2a2b40c12240"
       - key: PROTECTED_DATABASE_POOL_MAX
         sync: false
       - key: PROTECTED_LEASE_POOL_MAX
@@ -106,12 +106,12 @@ services:
     region: frankfurt
     numInstances: 1
     repo: https://github.com/floriankreutzer/conference-manager-api
-    branch: release/int-20261203-e8ecbcb
+    branch: release/int-20261203-326a8b6
     autoDeployTrigger: off
     previews:
       generation: off
     buildCommand: >-
-      test "$(git rev-parse HEAD)" = "e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
+      test "$(git rev-parse HEAD)" = "326a8b6c5108a4c3aa790a735a9a1701017ca2ab" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
     startCommand: npm run start:protected:platform
     healthCheckPath: /api/v1/platform/health/ready
     envVars:
@@ -122,9 +122,9 @@ services:
       - key: PROTECTED_ENVIRONMENT
         value: "int"
       - key: PROTECTED_API_COMMIT
-        value: "e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e"
+        value: "326a8b6c5108a4c3aa790a735a9a1701017ca2ab"
       - key: PROTECTED_FRONTEND_COMMIT
-        value: "513bb387982919a6afa051ee50410d8370dee01f"
+        value: "102ef9d57cd3fff20ac2805ba71982373740aefe"
       - key: PROTECTED_CUSTOMER_ORIGIN
         value: "https://conference-manager-demo.onrender.com"
       - key: PROTECTED_PLATFORM_ORIGIN
@@ -159,7 +159,7 @@ services:
       - key: PROTECTED_SERVICE_VERSION
         value: "cm-int-20261021"
       - key: PROTECTED_HOSTED_FRONTEND_SHA256
-        value: "9b534bda1f1c419a7e205bf2faa993e8b1a359e032a6748c31a175b1e6ee37d1"
+        value: "82d408c94b38d42a7e6f93aba65efead63165738cfd030e49cdba3900494e1bd"
       - key: PROTECTED_DATABASE_POOL_MAX
         sync: false
       - key: PROTECTED_LEASE_POOL_MAX

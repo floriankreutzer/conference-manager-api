@@ -78,7 +78,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: floriankreutzer/conference-manager
-          ref: '9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87'
+          ref: '102ef9d57cd3fff20ac2805ba71982373740aefe'
           path: .runtime-observation-source
           token: ${{ steps.source-token.outputs.token }}
           persist-credentials: false

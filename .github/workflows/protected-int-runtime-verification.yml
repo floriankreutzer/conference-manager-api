@@ -38,8 +38,8 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     env:
-      INT_DEPLOYED_SOURCE_COMMIT: '1378c1ae4891fb6a0e9507eb8489a6a82126007a'
-      PROTECTED_FRONTEND_COMMIT: '9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87'
+      INT_DEPLOYED_SOURCE_COMMIT: '326a8b6c5108a4c3aa790a735a9a1701017ca2ab'
+      PROTECTED_FRONTEND_COMMIT: '102ef9d57cd3fff20ac2805ba71982373740aefe'
       PROTECTED_ENVIRONMENT: int
       PROTECTED_CUSTOMER_ORIGIN: https://conference-manager-demo.onrender.com
       PROTECTED_PLATFORM_ORIGIN: https://conference-manager-ops-demo.onrender.com
@@ -50,7 +50,7 @@ jobs:
       # Native provider receipts and independently qualified digests; never read
       # expected values from the build output or the target being verified.
       INT_VERIFICATION_SELECTION: >-
-        {"environment":"int","deployedSourceCommit":"1378c1ae4891fb6a0e9507eb8489a6a82126007a","frontendCommit":"9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87","serviceVersion":"cm-int-20261021","customer":{"deploymentReference":"dep-dc89nth5efls73dkpmv0","deployedAt":"2026-12-02T22:31:16.709Z","frontendSha256":"cc83163a10edb45fb23b47f79cd129b5c45026538e03dc24903e05578e812ac5"},"platform":{"deploymentReference":"dep-dc89nth5efls73dkpm3g","deployedAt":"2026-12-02T22:31:16.608Z","frontendSha256":"f68fdfb49b61b7caae61894523196b0e1001af45544f844f9fb4f8c291b22c10"},"evidence":{"release":"jira:CO-320","change":"github:conference-manager-api/pull/441","rollback":"git:conference-manager-api/4e64ba5d3f8fc94a38cc1af391897ce700d5faa4","runbook":"git:conference-manager-api/50ebbcdcd780c391f863bfa7480357653c24c81c/docs/QA-20261202-PLATFORM-CSRF-CONFIGURATION.md"}}
+        {"environment":"int","deployedSourceCommit":"326a8b6c5108a4c3aa790a735a9a1701017ca2ab","frontendCommit":"102ef9d57cd3fff20ac2805ba71982373740aefe","serviceVersion":"cm-int-20261021","customer":{"deploymentReference":"dep-dc8rkgtg1s2s73cnqclg","deployedAt":"2026-12-03T18:52:42.058Z","frontendSha256":"b088e68f58013d28e065a733ae735d64a59387a893498d4b2abe2a2b40c12240"},"platform":{"deploymentReference":"dep-dc8rkgtg1s2s73cnqdd0","deployedAt":"2026-12-03T18:52:42.128Z","frontendSha256":"82d408c94b38d42a7e6f93aba65efead63165738cfd030e49cdba3900494e1bd"},"evidence":{"release":"jira:CO-306","change":"github:conference-manager-api/pull/450","rollback":"git:conference-manager-api/e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e","runbook":"git:conference-manager-api/953eb4b0a3383d0bfc4849f410379c9cf4f7a9e0/docs/QA-20261203-CSV-REFLOW-PROFILE-CONFIGURATION.md"}}
     steps:
       - name: Refuse debug logging before source credential allocation
         env:
@@ -82,7 +82,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: floriankreutzer/conference-manager-api
-          ref: '1378c1ae4891fb6a0e9507eb8489a6a82126007a'
+          ref: '326a8b6c5108a4c3aa790a735a9a1701017ca2ab'
           path: release-source
           token: ${{ steps.source-token.outputs.token }}
           submodules: true
