@@ -16,11 +16,11 @@ async function sourceFiles(directory) {
 const packageJson = JSON.parse(await readFile('package.json', 'utf8'));
 const runtimeDependencies = packageJson.dependencies || {};
 const approvedRuntimeDependencies = {
-  '@aws-sdk/client-s3': '3.1178.0',
+  '@aws-sdk/client-s3': '3.1180.0',
   '@azure/msal-node': '7.2.3',
   '@simplewebauthn/server': '14.1.0',
   pg: '8.23.1',
-  sharp: '0.35.5',
+  sharp: '0.35.6',
 };
 const runtimeEnvironmentAuthority = new Set([
   'src/protected-platform-main.js',

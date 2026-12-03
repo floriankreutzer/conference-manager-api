@@ -54,11 +54,11 @@
     "check:format": "npm run check:style"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1178.0",
+    "@aws-sdk/client-s3": "3.1180.0",
     "@azure/msal-node": "7.2.3",
     "@simplewebauthn/server": "14.1.0",
     "pg": "8.23.1",
-    "sharp": "0.35.5"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
