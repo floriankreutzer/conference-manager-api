@@ -7,6 +7,7 @@ import { normalizeRuntimeObservationSelection, normalizeRuntimeObservationPlan,
   from '../scripts/support/protected-runtime-observation-plan.mjs';
 import { collectProtectedRuntimeObservation, readCollectedRuntimeObservation, verifyProtectedRuntimeArtifacts }
   from '../scripts/support/protected-runtime-observation-collector.mjs';
+import { readRecurringRuntimeObservationSelection } from '../scripts/support/protected-runtime-recurring-context.mjs';
 import { runtimeObservationFixture } from './support/runtime-observation-fixture.js';
 import { frontendArtifactDigest } from './support/protected-frontend-artifact-fixture.js';
 
@@ -35,7 +36,7 @@ const verify = f => verifyProtectedRuntimeArtifacts({ selection: f.selection,
 test('read-only verification accepts independently pinned artifacts without changing the observer allowlist', async t => {
   const f = await verificationFixture(t);
   const before = JSON.stringify(f.selection);
-  assert.equal(OBSERVATION_FRONTEND_COMMIT, '513bb387982919a6afa051ee50410d8370dee01f');
+  assert.equal(OBSERVATION_FRONTEND_COMMIT, '102ef9d57cd3fff20ac2805ba71982373740aefe');
   assert.throws(() => normalizeRuntimeObservationSelection(f.selection), /OBSERVATION_REFUSED/);
   assert.throws(() => normalizeRuntimeObservationPlan({ ...f.selection, securityEpoch: f.plan.securityEpoch }), /OBSERVATION_REFUSED/);
   const report = await verify(f);
@@ -184,10 +185,10 @@ test('the native verification path is fixed-source, owner-only, read-only and ne
   assert.doesNotMatch(workflow, /reconcileProtectedRuntimeObservation|protected-runtime-recurring-observe|protected-runtime-observe\.mjs/);
   assert.match(workflow, /row\.required !== 'ready'/);
   assert.match(workflow, /PROTECTED_RUNTIME_VERIFICATION_REFUSED/);
-  for (const literal of ['e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e', '513bb387982919a6afa051ee50410d8370dee01f',
-    '68674b50d0e1429120875d8def35297fdfaf73f6011682126588e9d425eb1e77',
-    '9b534bda1f1c419a7e205bf2faa993e8b1a359e032a6748c31a175b1e6ee37d1',
-    'dep-dc8mji6i0phs73d6fp80', 'dep-dc8mji6i0phs73d6fp6g']) assert.ok(workflow.includes(literal));
+  for (const literal of ['326a8b6c5108a4c3aa790a735a9a1701017ca2ab', '102ef9d57cd3fff20ac2805ba71982373740aefe',
+    'b088e68f58013d28e065a733ae735d64a59387a893498d4b2abe2a2b40c12240',
+    '82d408c94b38d42a7e6f93aba65efead63165738cfd030e49cdba3900494e1bd',
+    'dep-dc8rkgtg1s2s73cnqclg', 'dep-dc8rkgtg1s2s73cnqdd0']) assert.ok(workflow.includes(literal));
 });
 
 
@@ -201,6 +202,8 @@ test('native metadata names the public deployed source and maps it without chang
   assert.equal(source, workflow.match(/ref: '([a-f0-9]{40})'/)?.[1]);
   assert.equal(normalizeRuntimeVerificationSelection({ ...selection, apiCommit: deployedSourceCommit }).apiCommit, source);
   assert.equal(Object.hasOwn(selection, 'apiCommit'), false);
+  assert.deepEqual(normalizeRuntimeVerificationSelection({ ...selection, apiCommit: source }),
+    await readRecurringRuntimeObservationSelection());
   assert.match(workflow, /PROTECTED_API_COMMIT: \$\{\{ env\.INT_DEPLOYED_SOURCE_COMMIT \}\}/);
   assert.match(workflow, /selection: \{ \.\.\.selection, apiCommit: deployedSourceCommit \}/);
   assert.doesNotMatch(workflow, /gitleaks:allow|GITLEAKS_ENABLE|continue-on-error/);
