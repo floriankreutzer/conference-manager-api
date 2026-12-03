@@ -17,12 +17,12 @@ services:
     region: frankfurt
     numInstances: 1
     repo: https://github.com/floriankreutzer/conference-manager-api
-    branch: release/int-20261203-326a8b6
+    branch: release/int-20261203-d190e9b
     autoDeployTrigger: off
     previews:
       generation: off
     buildCommand: >-
-      test "$(git rev-parse HEAD)" = "326a8b6c5108a4c3aa790a735a9a1701017ca2ab" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
+      test "$(git rev-parse HEAD)" = "d190e9b8e2f6f592347b99cf637518b235420a53" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
     startCommand: npm run start:protected:customer
     healthCheckPath: /api/v1/health/ready
     envVars:
@@ -33,7 +33,7 @@ services:
       - key: PROTECTED_ENVIRONMENT
         value: "int"
       - key: PROTECTED_API_COMMIT
-        value: "326a8b6c5108a4c3aa790a735a9a1701017ca2ab"
+        value: "d190e9b8e2f6f592347b99cf637518b235420a53"
       - key: PROTECTED_FRONTEND_COMMIT
         value: "102ef9d57cd3fff20ac2805ba71982373740aefe"
       - key: PROTECTED_CUSTOMER_ORIGIN
@@ -70,7 +70,7 @@ services:
       - key: PROTECTED_SERVICE_VERSION
         value: "cm-int-20261021"
       - key: PROTECTED_HOSTED_FRONTEND_SHA256
-        value: "b088e68f58013d28e065a733ae735d64a59387a893498d4b2abe2a2b40c12240"
+        value: "bdbc2d7ce37d07a5f26bc9c865d3f552f79af09d1f38af0cc3dc3a9b7b0df594"
       - key: PROTECTED_DATABASE_POOL_MAX
         sync: false
       - key: PROTECTED_LEASE_POOL_MAX
@@ -106,12 +106,12 @@ services:
     region: frankfurt
     numInstances: 1
     repo: https://github.com/floriankreutzer/conference-manager-api
-    branch: release/int-20261203-326a8b6
+    branch: release/int-20261203-d190e9b
     autoDeployTrigger: off
     previews:
       generation: off
     buildCommand: >-
-      test "$(git rev-parse HEAD)" = "326a8b6c5108a4c3aa790a735a9a1701017ca2ab" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
+      test "$(git rev-parse HEAD)" = "d190e9b8e2f6f592347b99cf637518b235420a53" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
     startCommand: npm run start:protected:platform
     healthCheckPath: /api/v1/platform/health/ready
     envVars:
@@ -122,7 +122,7 @@ services:
       - key: PROTECTED_ENVIRONMENT
         value: "int"
       - key: PROTECTED_API_COMMIT
-        value: "326a8b6c5108a4c3aa790a735a9a1701017ca2ab"
+        value: "d190e9b8e2f6f592347b99cf637518b235420a53"
       - key: PROTECTED_FRONTEND_COMMIT
         value: "102ef9d57cd3fff20ac2805ba71982373740aefe"
       - key: PROTECTED_CUSTOMER_ORIGIN
@@ -159,7 +159,7 @@ services:
       - key: PROTECTED_SERVICE_VERSION
         value: "cm-int-20261021"
       - key: PROTECTED_HOSTED_FRONTEND_SHA256
-        value: "82d408c94b38d42a7e6f93aba65efead63165738cfd030e49cdba3900494e1bd"
+        value: "2e69d148162ca8e2cbf446bcb20153537d8a58ebacf6a4388daaccac87ee64b7"
       - key: PROTECTED_DATABASE_POOL_MAX
         sync: false
       - key: PROTECTED_LEASE_POOL_MAX
