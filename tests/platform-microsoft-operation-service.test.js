@@ -204,6 +204,48 @@ test('operation rejection diagnostics are closed, non-authoritative and contain 
 
 test('successful verification emits no rejection diagnostic',async()=>{
   const events=[],f=fixture({ onRejection: value=>events.push(value) }),{ started,cookie }=await f.prepare();
-  assert.equal((await f.service().complete({ state: started.state,cookie,code: 'synthetic-code' })).status,'operation_verified');
+  const service=f.service(),input={ state: started.state,cookie,request: {} };
+  assert.deepEqual(await service.pendingStatus(input),{ status: 'pending' });
+  assert.equal((await service.complete({ state: started.state,cookie,code: 'synthetic-code' })).status,'operation_verified');
+  assert.deepEqual(await service.pendingStatus(input),{ status: 'verified' });
   assert.deepEqual(events,[]);assert.equal(f.record().status,'verified');assert.equal(f.calls.business,0);
+});
+
+test('callback preflight diagnoses browser binding and challenge separately without redeeming or changing them',async()=>{
+  const events=[],f=fixture({ onRejection: value=>events.push(value) }),{ started,cookie }=await f.prepare();
+  const service=f.service(),input={ state: started.state,cookie,code: 'synthetic-code' };
+  await assert.rejects(service.complete({ ...input,cookie: undefined }),/OPERATION_REJECTED/);
+  f.clock(NOW+120000);
+  await assert.rejects(service.complete(input),/OPERATION_REJECTED/);
+  assert.deepEqual(events,[{ stage: 'callback_browser_binding',reason: 'rejected' },
+    { stage: 'callback_challenge',reason: 'rejected' }]);
+  assert.equal(f.record().status,'pending');
+  assert.deepEqual([f.calls.redeem,f.calls.authenticate,f.calls.sessionWrites,f.calls.business],[0,0,0,0]);
+});
+
+test('status preflight diagnoses binding, source rotation and expiry without returning proof or changing custody',async()=>{
+  const events=[],f=fixture({ onRejection: value=>events.push(value) }),{ started,cookie,input }=await f.prepare();
+  const service=f.service();
+  await service.complete({ state: started.state,cookie,code: 'synthetic-code' });
+  await assert.rejects(service.pendingStatus({ ...input,cookie: undefined }),/OPERATION_REJECTED/);
+  const original=f.current();
+  f.source({ ...original,session: { ...original.session,id: id(99) } });
+  await assert.rejects(service.pendingStatus(input),/OPERATION_REJECTED/);
+  f.source(original);
+  assert.deepEqual(await service.pendingStatus(input),{ status: 'verified' });
+  f.clock(NOW+120000);
+  await assert.rejects(service.pendingStatus(input),/OPERATION_REJECTED/);
+  assert.deepEqual(events,[{ stage: 'status_browser_binding',reason: 'rejected' },
+    { stage: 'status_source_session',reason: 'rejected' },{ stage: 'status_challenge',reason: 'rejected' }]);
+  assert.equal(f.record().status,'verified');
+  assert.deepEqual([f.calls.authenticate,f.calls.sessionWrites,f.calls.business],[0,0,0]);
+});
+
+test('preflight diagnostic sink failures cannot replace the original identity denial',async()=>{
+  const f=fixture({ onRejection: ()=>{ throw new Error('private-sink-failure'); } });
+  const { input }=await f.prepare();
+  await assert.rejects(f.service().pendingStatus({ ...input,cookie: undefined }),{
+    name: 'PlatformIdentityError',code: 'PLATFORM_MICROSOFT_OPERATION_REJECTED',
+  });
+  assert.equal(f.record().status,'pending');assert.equal(f.calls.business,0);
 });

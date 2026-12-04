@@ -292,6 +292,22 @@ test('recovery target discovery is Tenant-authorized, bounded, and operation-spe
   assert.equal(state.targetQuery.tenantId, TENANT_ID);
   assert.equal(state.targetQuery.limit, 25);
   assert.equal(state.permissions[0], PLATFORM_PERMISSION.SESSION_REVOKE);
+  assert.equal(state.issues, 0, 'target discovery must not issue preview authority');
+
+  const preview = await service.previewUserSessionRevocation({
+    operatorContext: {},
+    tenantId: TENANT_ID,
+    targetUserId: result.items[0].targetUserId,
+    correlationId: CORRELATION_ID,
+  });
+  assert.equal(preview.action, PLATFORM_OPERATION.REVOKE_USER_SESSIONS);
+  assert.equal(preview.targetId, USER_ID);
+  assert.deepEqual(preview.state, { securityRevision: 2, activeSessionCount: 1, userRevision: 3 });
+  assert.deepEqual(preview.impactCodes, ['sessions.revoked']);
+  assert.equal(state.issues, 1);
+  assert.equal(state.context.used, false);
+  assert.equal(state.executions, 0, 'a successful preview is not a session revocation');
+  assert.equal(state.receipt, null);
 });
 
 test('mapping ambiguity and nonterminal identity references fail before a context is issued', async () => {

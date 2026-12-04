@@ -186,6 +186,16 @@ The optional sink is non-authoritative: a sink failure cannot suppress rejection
 audit, cookie clearing, expiry or one-use controls. Callback output stays neutral.
 These categories support diagnosis; they do not establish real MFA acceptance.
 
+The callback service and authenticated status read also distinguish failures in
+browser binding (`callback_browser_binding`, `status_browser_binding`), finding
+and validating the existing challenge (`callback_challenge`, `status_challenge`),
+and matching the status read to the current source session (`status_source_session`).
+These are internal stage names, not response fields. The challenge stage can
+mean missing, expired or no longer admissible and must not be interpreted as
+confirmed expiry. Successful polls do not emit rejection events. A failure at
+these stages does not consume, renew or alter the proof. HTTP error and neutral
+callback behavior remain unchanged.
+
 Expiry rejection diagnostics distinguish a missing `exp` (`expiry_missing`), a present non-safe-integer `exp` (`expiry_invalid`), and a safe-integer `exp` at or before the RP clock (`token_expired`). All three cases remain rejected before proof verification. No coercion, fallback to SDK access-token expiry, raw claim logging, clock override or increased expiry tolerance is permitted. These labels classify the boundary failure; they do not by themselves establish a provider or clock root cause.
 
 ## Provider lifetime and authentication freshness
