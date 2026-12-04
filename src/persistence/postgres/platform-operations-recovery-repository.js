@@ -497,11 +497,11 @@ export function createPostgresPlatformRecoveryRepository(pool, {
           name: 'platform-recovery-context-issue',
           text: `
             INSERT INTO platform_recovery_contexts (
-              id, operator_id, platform_session_id, break_glass_grant_id,
+              id, operator_id, platform_session_id,
               operator_security_version, security_epoch, assurance_level, authenticated_at,
               operation, tenant_id, target_id, state_binding, impact_codes, correlation_id,
               issued_at, expires_at, retain_until
-            ) VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9, $10, $11::jsonb,
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb,
                       $12, $13, $14, $15, platform_add_utc_months($15::timestamptz, 24))
           `,
           values: [
