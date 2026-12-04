@@ -185,10 +185,10 @@ test('the native verification path is fixed-source, owner-only, read-only and ne
   assert.doesNotMatch(workflow, /reconcileProtectedRuntimeObservation|protected-runtime-recurring-observe|protected-runtime-observe\.mjs/);
   assert.match(workflow, /row\.required !== 'ready'/);
   assert.match(workflow, /PROTECTED_RUNTIME_VERIFICATION_REFUSED/);
-  for (const literal of ['326a8b6c5108a4c3aa790a735a9a1701017ca2ab', '102ef9d57cd3fff20ac2805ba71982373740aefe',
-    'b088e68f58013d28e065a733ae735d64a59387a893498d4b2abe2a2b40c12240',
-    '82d408c94b38d42a7e6f93aba65efead63165738cfd030e49cdba3900494e1bd',
-    'dep-dc8rkgtg1s2s73cnqclg', 'dep-dc8rkgtg1s2s73cnqdd0']) assert.ok(workflow.includes(literal));
+  for (const literal of ['d190e9b8e2f6f592347b99cf637518b235420a53', '102ef9d57cd3fff20ac2805ba71982373740aefe',
+    'bdbc2d7ce37d07a5f26bc9c865d3f552f79af09d1f38af0cc3dc3a9b7b0df594',
+    '2e69d148162ca8e2cbf446bcb20153537d8a58ebacf6a4388daaccac87ee64b7',
+    'dep-dc99m28m7kps73frfj4g', 'dep-dc99i2gm7kps73fr09e0']) assert.ok(workflow.includes(literal));
 });
 
 
