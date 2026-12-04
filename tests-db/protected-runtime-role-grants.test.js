@@ -137,6 +137,25 @@ async t=>{
   assert.deepEqual(session.principal.roles,['employee']);
   assert.equal((await customer.sessionService.resolvePrincipal(request)).session.id,session.principal.session.id);
   await assert.rejects(customer.complete(input),/DENIED/);
+
+  // Exercise the real scoped grant, column list and database constraints with
+  // a fixture row. This is not a recovery invocation or application authorization.
+  const previewId=randomUUID(),previewInsert=`INSERT INTO platform_recovery_contexts
+    (id,operator_id,platform_session_id,operator_security_version,security_epoch,assurance_level,
+     authenticated_at,operation,tenant_id,target_id,state_binding,impact_codes,correlation_id,issued_at,expires_at,retain_until)
+    SELECT $1,operator_id,id,principal_version,security_epoch,assurance_level,authenticated_at,
+      'tenant.recovery.user_sessions',$2,$3,'{}'::jsonb,ARRAY['sessions.revoked'],$4,t,t+interval '5 minutes',
+      platform_add_utc_months(t+interval '5 minutes',24)
+    FROM platform_sessions CROSS JOIN (SELECT clock_timestamp() AS t) AS instant WHERE id=$5`;
+  const previewArgs=[previewId,session.principal.tenantId,session.principal.userId,randomUUID(),owner.current().principal.session.id];
+  assert.equal((await platform.query(previewInsert,previewArgs)).rowCount,1);
+  assert.equal((await pool.query('SELECT used_at FROM platform_recovery_contexts WHERE id=$1',[previewId])).rows[0].used_at,null);
+  await assert.rejects(restricted.query(previewInsert,previewArgs),{ code: '42501' });
+  for (const statement of ['SELECT id FROM platform_recovery_contexts','UPDATE platform_recovery_contexts SET used_at=NULL',
+    'DELETE FROM platform_recovery_contexts WHERE false','INSERT INTO platform_recovery_contexts (used_at) VALUES (NULL)',
+    'INSERT INTO platform_recovery_contexts (break_glass_grant_id) VALUES (NULL)']) {
+    await assert.rejects(platform.query(statement),{ code: '42501' });
+  }
   await pool.query('UPDATE platform_sessions SET revoked_at=clock_timestamp() WHERE id=$1',[owner.current().principal.session.id]);
   assert.equal(await customer.sessionService.resolvePrincipal(request),null);
   assert.equal(await audit.verifyTenantChain(session.principal.tenantId),true);

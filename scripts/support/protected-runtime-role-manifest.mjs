@@ -38,6 +38,12 @@ const CRUD = 'SELECT,INSERT,UPDATE,DELETE';
 function table(name,privileges) { return Object.freeze({ name,privileges }); }
 function columns(name,privilege,names) { return table(name,`${privilege}(${names})`); }
 
+// Current INT preview issue only. Consumption, inspection and cleanup of a
+// persisted context are deliberately not part of this grant.
+export const PROTECTED_INT_RECOVERY_PREVIEW_GRANT=columns('platform_recovery_contexts','INSERT',
+  'id,operator_id,platform_session_id,operator_security_version,security_epoch,assurance_level,'
+  +'authenticated_at,operation,tenant_id,target_id,state_binding,impact_codes,correlation_id,issued_at,expires_at,retain_until');
+
 export function protectedRuntimeRoleManifest(surface) {
   if (!['customer','platform'].includes(surface)) throw new TypeError('PROTECTED_ROLE_SURFACE_INVALID');
   const tables=[...BUSINESS.map(name=>table(name,CRUD)),...HISTORY.map(name=>table(name,'SELECT,INSERT')),

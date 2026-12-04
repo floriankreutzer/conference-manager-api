@@ -1,7 +1,7 @@
 import { isInternalUuid } from '../../src/domain/identifiers.js';
 import { withPostgresTransaction } from '../../src/persistence/postgres/transaction.js';
 import { loadMigrations } from '../db-migrations.mjs';
-import { protectedRuntimeRoleManifest } from './protected-runtime-role-manifest.mjs';
+import { protectedRuntimeRoleManifest,PROTECTED_INT_RECOVERY_PREVIEW_GRANT } from './protected-runtime-role-manifest.mjs';
 
 const failed=()=>{ throw new Error('PROTECTED_RUNTIME_ROLE_INSTALLATION_REFUSED'); };
 function identifier(value) {
@@ -15,13 +15,19 @@ function scope(input) {
   return Object.freeze({ environment: input.environment,securityEpoch: input.securityEpoch.toLowerCase() });
 }
 
+function grantTable(entry,role) {
+  return `GRANT ${entry.privileges} ON public.${identifier(entry.name)} TO ${identifier(role)}`;
+}
+
 // Pure, redacted review plan. No implicit environment, connection or mutation.
 export function protectedRuntimeRoleGrantPlan(input) {
   const fixed=scope(input);
   return Object.freeze({ ...fixed,schemaVersion: 75,roles: Object.freeze(['customer','platform'].map(surface=>{
     const role=`cm_protected_${fixed.environment}_${surface}`,manifest=protectedRuntimeRoleManifest(surface);
+    const tables=fixed.environment==='int' && surface==='platform'
+      ? [...manifest.tables,PROTECTED_INT_RECOVERY_PREVIEW_GRANT] : manifest.tables;
     const statements=[`GRANT USAGE ON SCHEMA public TO ${identifier(role)}`,
-      ...manifest.tables.map(entry=>`GRANT ${entry.privileges} ON public.${identifier(entry.name)} TO ${identifier(role)}`),
+      ...tables.map(entry=>grantTable(entry,role)),
       ...manifest.functions.map(signature=>`GRANT EXECUTE ON FUNCTION public.${signature} TO ${identifier(role)}`),
       ...manifest.sequences.map(name=>`GRANT USAGE ON SEQUENCE public.${identifier(name)} TO ${identifier(role)}`)];
     return Object.freeze({ surface,role,statements: Object.freeze(statements) });
@@ -291,5 +297,18 @@ export function syntheticParticipantRoleGrantPlan(input) {
 
 export async function grantSyntheticParticipantRuntimeRoles(pool,input,options={}) {
   try { return await grantIncrementalRuntimeRoles(pool,syntheticParticipantRoleGrantPlan(input),options); }
+  catch { failed(); }
+}
+
+// The existing INT Platform role can issue a preview but cannot consume it.
+export function platformRecoveryPreviewRoleGrantPlan(input) {
+  const base=platformAuditSegmentRoleGrantPlan(input);
+  return Object.freeze({ ...base,statements: Object.freeze([
+    grantTable(PROTECTED_INT_RECOVERY_PREVIEW_GRANT,'cm_protected_int_platform'),
+  ]) });
+}
+
+export async function grantPlatformRecoveryPreviewRuntimeRoles(pool,input,options={}) {
+  try { return await grantIncrementalRuntimeRoles(pool,platformRecoveryPreviewRoleGrantPlan(input),options); }
   catch { failed(); }
 }

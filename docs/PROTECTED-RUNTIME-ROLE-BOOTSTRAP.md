@@ -181,3 +181,22 @@ ledger, verified signed audit, catalog-owner session, nonelevated roles and both
 runtime roles drained. It does not rerun fresh-role installation, migrate/reset,
 send mail, start services or enable participant mode. Configure that default-off
 mode only after the separate operating prerequisites and acceptance are met.
+
+## Existing INT Platform recovery previews
+
+The fixed `recovery_preview` operation in `protected-int-audit-segment.yml`
+grants only INSERT on the columns used by the existing audited preview issue
+statement. It excludes `used_at` and `break_glass_grant_id` and does not grant SELECT, UPDATE, DELETE,
+TRUNCATE, Customer access or any role outside INT. It does not authorize or
+qualify execution of recovery. The fresh INT Platform role plan includes the
+same column grant. The application still requires exact-operation proof and
+current Tenant authorization, and does not return a preview before its context
+and required Platform audit event commit.
+
+Use the reviewed incremental workflow for an existing role. The exact accepted
+Main, independent custody/recovery evidence, current ledger and signed audit
+segment, offline owner and both-role drain requirements are unchanged. Do not
+rerun initial role installation or apply ad hoc SQL to a live runtime. Keep
+reviewed role qualification separate from the actual grant receipt and live
+preview/cancel evidence. This change performs no grant or recovery operation by
+itself.

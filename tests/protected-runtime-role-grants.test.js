@@ -1,16 +1,44 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { protectedRuntimeRoleGrantPlan,grantProtectedRuntimeRoles,platformAuditSegmentRoleGrantPlan,
   grantPlatformAuditSegmentRuntimeRoles,customerMicrosoftGroupRoleGrantPlan,grantCustomerMicrosoftGroupRuntimeRoles,
   platformMicrosoftOperationRoleGrantPlan,grantPlatformMicrosoftOperationRuntimeRoles,syntheticMicrosoftCustodyRoleGrantPlan,
   ownerCustomerCustodyRoleGrantPlan,
   grantOwnerCustomerCustodyRuntimeRoles,platformObservabilityReadRoleGrantPlan,grantPlatformObservabilityReadRuntimeRoles,
   customerRequestWorkflowRoleGrantPlan,grantCustomerRequestWorkflowRuntimeRoles,
-  syntheticParticipantRoleGrantPlan,grantSyntheticParticipantRuntimeRoles }
+  syntheticParticipantRoleGrantPlan,grantSyntheticParticipantRuntimeRoles,
+  platformRecoveryPreviewRoleGrantPlan,grantPlatformRecoveryPreviewRuntimeRoles }
   from '../scripts/support/protected-runtime-role-grants.mjs';
 import { architectureConsolidationBoundaryViolations } from '../scripts/check-module-boundaries.mjs';
 
 const epoch='be000000-0000-4000-8000-000000000001';
+test('existing and fresh INT Platform can issue exactly the preview columns without read or consumption authority',async()=>{
+  const input={ environment: 'int',securityEpoch: epoch,segmentId: 'be000000-0000-4000-8000-000000000002' };
+  const plan=platformRecoveryPreviewRoleGrantPlan(input);
+  const source=readFileSync(new URL('../src/persistence/postgres/platform-operations-recovery-repository.js',import.meta.url),
+    'utf8');
+  const insertColumns=source.match(/INSERT INTO platform_recovery_contexts\s*\(([^)]+)\)/)[1].replace(/\s/g,'');
+  assert.deepEqual(plan.statements,[
+    `GRANT INSERT(${insertColumns}) ON public."platform_recovery_contexts" TO "cm_protected_int_platform"`,
+  ]);
+  assert.doesNotMatch(plan.statements[0],/used_at|break_glass_grant_id|SELECT|UPDATE|DELETE|TRUNCATE|WITH GRANT OPTION/);
+  assert.ok(Object.isFrozen(plan.statements));
+  for (const environment of ['dev','int','prod']) {
+    const fresh=protectedRuntimeRoleGrantPlan({ environment,securityEpoch: epoch });
+    for (const role of fresh.roles) assert.deepEqual(role.statements.filter(sql=>sql.includes('"platform_recovery_contexts"')),
+      environment==='int' && role.surface==='platform' ? plan.statements : []);
+  }
+  let connected=false;const pool={ connect() { connected=true;assert.fail(); } };
+  for (const patch of [{ environment: 'dev' },{ environment: 'prod' },{ role: 'customer' },{ statements: [] },
+    { segmentId: 'private' },{ get securityEpoch() { throw new Error('PRIVATE_ACCESSOR'); } }]) {
+    const value=Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(input),...Object.getOwnPropertyDescriptors(patch) });
+    assert.throws(()=>platformRecoveryPreviewRoleGrantPlan(value),/INSTALLATION_REFUSED/);
+    await assert.rejects(grantPlatformRecoveryPreviewRuntimeRoles(pool,value),/INSTALLATION_REFUSED/);
+  }
+  assert.equal(connected,false);
+});
+
 test('existing INT Microsoft operation grants are fixed Platform CRUD without Customer or administrative authority',async()=>{
   const input={ environment: 'int',securityEpoch: epoch,segmentId: 'be000000-0000-4000-8000-000000000002' };
   const plan=platformMicrosoftOperationRoleGrantPlan(input);
