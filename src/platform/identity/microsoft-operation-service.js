@@ -89,6 +89,20 @@ export function createPlatformMicrosoftOperationService({ repository,entraClient
       || instant(record.createdAt)>clock()+60000) reject();
     return record;
   }
+  async function readChallenge({ cookie,state },boundary,expectedStatus) {
+    let stage=`${boundary}_browser_binding`;
+    try {
+      const lookup=locate(cookie,state);
+      stage=`${boundary}_challenge`;
+      const record=await repository.findPending(lookup);
+      const status=expectedStatus ?? record?.status;
+      if (!['pending','verified'].includes(status)) reject();
+      return { lookup,record: pending(record,status) };
+    } catch (error) {
+      reportRejection(stage,error);
+      throw error;
+    }
+  }
   function verifiedContext(context,operationHash,continuation=false) {
     const proof=contexts.get(context);contexts.delete(context);
     if (!proof || proof.operationHash!==operationHash || continuation && !proof.continuationPrincipal) reject();
@@ -165,15 +179,15 @@ export function createPlatformMicrosoftOperationService({ repository,entraClient
           serializePlatformMicrosoftOperationCookie(cookie,TTL_SECONDS)]) });
     },
     async pendingStatus({ state,cookie,request }={}) {
-      const lookup=locate(cookie,state),record=await repository.findPending(lookup);
-      if (!['pending','verified'].includes(record?.status)) reject();
-      pending(record,record.status);await requireCurrentSource(record,request);
+      const { record }=await readChallenge({ cookie,state },'status');
+      try { await requireCurrentSource(record,request); }
+      catch (error) { reportRejection('status_source_session',error);throw error; }
       // Read-only, source/browser-bound status. No proof, cookie, provider
       // identity or authority is returned; final exact request still consumes.
       return Object.freeze({ status: record.status });
     },
     async complete({ state,cookie,code,providerError=null }={}) {
-      const lookup=locate(cookie,state),record=pending(await repository.findPending(lookup),'pending');
+      const { lookup,record }=await readChallenge({ cookie,state },'callback','pending');
       if (providerError!==null) {
         if (code!==undefined || typeof providerError!=='string' || !/^[a-z][a-z0-9_]{1,63}$/.test(providerError)) reject();
         reportRejection('provider');await repository.reject(lookup);
