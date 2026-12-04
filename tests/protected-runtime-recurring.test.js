@@ -82,13 +82,13 @@ test('daily local window preserves exact boundaries across winter, summer and DS
 
 test('fixed reviewed deployments remain independent from qualified observer source; no invented optional evidence', async () => {
   const selection = await readRecurringRuntimeObservationSelection();
-  const deployedSource = '326a8b6c5108a4c3aa790a735a9a1701017ca2ab';
+  const deployedSource = 'd190e9b8e2f6f592347b99cf637518b235420a53';
   assert.equal(selection.environment, 'int');
   assert.equal(selection.apiCommit, deployedSource);
   assert.notEqual(selection.apiCommit, source);
   assert.equal(selection.frontendCommit, '102ef9d57cd3fff20ac2805ba71982373740aefe');
   assert.notEqual(selection.customer.deploymentReference, selection.platform.deploymentReference);
-  assert.equal(selection.evidence.rollback, 'git:conference-manager-api/e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e');
+  assert.equal(selection.evidence.rollback, 'git:conference-manager-api/326a8b6c5108a4c3aa790a735a9a1701017ca2ab');
   assert.ok(Object.isFrozen(selection));
 });
 
