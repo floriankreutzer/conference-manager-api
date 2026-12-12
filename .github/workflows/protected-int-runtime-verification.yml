@@ -38,8 +38,8 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     env:
-      INT_DEPLOYED_SOURCE_COMMIT: 'd190e9b8e2f6f592347b99cf637518b235420a53'
-      PROTECTED_FRONTEND_COMMIT: '102ef9d57cd3fff20ac2805ba71982373740aefe'
+      INT_DEPLOYED_SOURCE_COMMIT: 'b302f5291b203410c78edfc91b71be3446382f73'
+      PROTECTED_FRONTEND_COMMIT: '78886582e79896d23519ddcb7c2a0d9b1cbea859'
       PROTECTED_ENVIRONMENT: int
       PROTECTED_CUSTOMER_ORIGIN: https://conference-manager-demo.onrender.com
       PROTECTED_PLATFORM_ORIGIN: https://conference-manager-ops-demo.onrender.com
@@ -50,7 +50,7 @@ jobs:
       # Native provider receipts and independently qualified digests; never read
       # expected values from the build output or the target being verified.
       INT_VERIFICATION_SELECTION: >-
-        {"environment":"int","deployedSourceCommit":"d190e9b8e2f6f592347b99cf637518b235420a53","frontendCommit":"102ef9d57cd3fff20ac2805ba71982373740aefe","serviceVersion":"cm-int-20261021","customer":{"deploymentReference":"dep-dc99m28m7kps73frfj4g","deployedAt":"2026-12-04T10:51:46.124Z","frontendSha256":"bdbc2d7ce37d07a5f26bc9c865d3f552f79af09d1f38af0cc3dc3a9b7b0df594"},"platform":{"deploymentReference":"dep-dc99i2gm7kps73fr09e0","deployedAt":"2026-12-04T10:43:10.071Z","frontendSha256":"2e69d148162ca8e2cbf446bcb20153537d8a58ebacf6a4388daaccac87ee64b7"},"evidence":{"release":"jira:CO-291","change":"github:conference-manager-api/pull/452","rollback":"git:conference-manager-api/326a8b6c5108a4c3aa790a735a9a1701017ca2ab","runbook":"git:conference-manager-api/7d4cfaae00448ce259b5453e74599ccb14e7d649/docs/QA-20261203-DEPENDENCY-INT-CONFIGURATION.md"}}
+        {"environment":"int","deployedSourceCommit":"b302f5291b203410c78edfc91b71be3446382f73","frontendCommit":"78886582e79896d23519ddcb7c2a0d9b1cbea859","serviceVersion":"cm-int-20261021","customer":{"deploymentReference":"dep-dcer4jt6e07s73agscdg","deployedAt":"2026-12-12T20:45:51.961Z","frontendSha256":"f6d4dcbdede33ef7e96a24198d2ea407dde9b5e8979a87534efa5e7c6b3bc37b"},"platform":{"deploymentReference":"dep-dcer4jt6e07s73agsd40","deployedAt":"2026-12-12T20:45:56.060Z","frontendSha256":"a71e065c0fd5204f2b22264a81f632a9618424f3cfa8084d7a7422f1beef9964"},"evidence":{"release":"jira:CO-311","change":"github:conference-manager-api/pull/465","rollback":"git:conference-manager-api/d190e9b8e2f6f592347b99cf637518b235420a53","runbook":"git:conference-manager-api/ef6e45a21592cd20369e87c377548c2aa043ec86/docs/QA-20261212-ROOM-PLAN-INT-CONFIGURATION.md"}}
     steps:
       - name: Refuse debug logging before source credential allocation
         env:
@@ -82,7 +82,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: floriankreutzer/conference-manager-api
-          ref: 'd190e9b8e2f6f592347b99cf637518b235420a53'
+          ref: 'b302f5291b203410c78edfc91b71be3446382f73'
           path: release-source
           token: ${{ steps.source-token.outputs.token }}
           submodules: true
