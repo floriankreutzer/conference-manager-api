@@ -4,9 +4,43 @@ Tracking: CO-85, INF-04/05. `render.int.yaml`
 describes both existing protected INT services. The legacy `render.yaml` remains
 a separate CI dependency and must not be synchronized over protected INT.
 
-## Current verified CSV reflow and profile-label deployment — 3 December 2026
+## Verified dependency deployment — 4 December 2026
 
-Both existing INT services run [API 326a8b6](https://github.com/floriankreutzer/conference-manager-api/commit/326a8b6c5108a4c3aa790a735a9a1701017ca2ab)
+The [applied configuration](https://github.com/floriankreutzer/conference-manager-api/blob/7d4cfaae00448ce259b5453e74599ccb14e7d649/render.int.yaml)
+selected API `d190e9b8e2f6f592347b99cf637518b235420a53` and protected frontend
+`102ef9d57cd3fff20ac2805ba71982373740aefe`. The two receipts still reported
+live on 12 December were Customer `dep-dc99m28m7kps73frfj4g` and Platform
+`dep-dc99i2gm7kps73fr09e0`. The [observer selection](../scripts/data/protected-int-runtime-selection.json)
+and [CO-291 release inputs](QA-20261203-DEPENDENCY-INT-CONFIGURATION.md)
+identify the same pair. The earlier configuration file inside the runtime
+commit describes its predecessor. Use the applied configuration to look up
+the release pins and the runtime commit to look up the executable source.
+
+## Room-plan source selection — 12 December 2026
+
+CO-311 selects [frontend 7888658](https://github.com/floriankreutzer/conference-manager/commit/78886582e79896d23519ddcb7c2a0d9b1cbea859)
+in `vendor/protected-frontend` on [API base b622bea](https://github.com/floriankreutzer/conference-manager-api/commit/b622beab0b28176709f7c531d089958ca226cbec).
+The [frontend Main checks](https://github.com/floriankreutzer/conference-manager/actions/runs/48989951879)
+cover dismissal, keyboard and pointer activation, long titles and actual
+200% Chromium tab zoom. Compared with the deployed frontend, the browser source
+and asset changes are confined to the preview module, manager stylesheet and
+the explicit no-wrap setting on Platform metering records from frontend #507.
+The [API base checks](https://github.com/floriankreutzer/conference-manager-api/actions/runs/48962586842)
+precede this selection. The legacy Demo Gitlink and acceptance refs stay fixed.
+
+Qualify the published source commit separately, reproduce both sealed builds
+from two clean checkouts and verify their inventories and profile bindings.
+Keep the current deployment and observer references until the corresponding
+release steps. The [pending configuration](QA-20261204-RECOVERY-PREVIEW-INT-CONFIGURATION.md)
+still selects the earlier frontend. The API base already includes the recovery
+preview change. Its operator prerequisites and independent grant evidence
+remain mandatory before rollout. A new release needs its own frozen ref,
+reviewed configuration, exact provider plan and post-deployment checks.
+Do not sync the pending configuration to deliver the new frontend.
+
+## Historical CSV reflow and profile-label deployment — 3 December 2026
+
+Both existing INT services then ran [API 326a8b6](https://github.com/floriankreutzer/conference-manager-api/commit/326a8b6c5108a4c3aa790a735a9a1701017ca2ab)
 and [protected frontend 102ef9d5](https://github.com/floriankreutzer/conference-manager/commit/102ef9d57cd3fff20ac2805ba71982373740aefe)
 from frozen branch `release/int-20261203-326a8b6`. The
 [deployment and verification record](QA-20261203-CSV-REFLOW-PROFILE-VERIFICATION.md)
@@ -17,7 +51,7 @@ The observer schedule and Blueprint auto-sync remain disabled.
 
 ## Historical verified personal refresh deployment — 3 December 2026
 
-Both existing INT services run [API e8ecbcb](https://github.com/floriankreutzer/conference-manager-api/commit/e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e)
+Both existing INT services then ran [API e8ecbcb](https://github.com/floriankreutzer/conference-manager-api/commit/e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e)
 and [protected frontend 513bb38](https://github.com/floriankreutzer/conference-manager/commit/513bb387982919a6afa051ee50410d8370dee01f)
 from frozen branch `release/int-20261203-e8ecbcb`. Customer receipt
 `dep-dc8mji6i0phs73d6fp80` completed at `2026-12-03T13:09:13.323Z`
