@@ -16,9 +16,9 @@ async function sourceFiles(directory) {
 const packageJson = JSON.parse(await readFile('package.json', 'utf8'));
 const runtimeDependencies = packageJson.dependencies || {};
 const approvedRuntimeDependencies = {
-  '@aws-sdk/client-s3': '3.1186.0',
+  '@aws-sdk/client-s3': '3.1187.0',
   '@azure/msal-node': '7.2.4',
-  '@simplewebauthn/server': '14.1.0',
+  '@simplewebauthn/server': '14.2.0',
   pg: '8.23.1',
   sharp: '0.35.6',
 };
