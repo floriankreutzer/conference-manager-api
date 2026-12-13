@@ -82,20 +82,21 @@ test('daily local window preserves exact boundaries across winter, summer and DS
 
 test('fixed reviewed deployments remain independent from qualified observer source; no invented optional evidence', async () => {
   const selection = await readRecurringRuntimeObservationSelection();
-  const deployedSource = 'b302f5291b203410c78edfc91b71be3446382f73';
+  const deployedSource = '5e4f80cd7712c5010bc755d14b97f68ec27805ab';
   assert.equal(selection.environment, 'int');
   assert.equal(selection.apiCommit, deployedSource);
   assert.notEqual(selection.apiCommit, source);
-  assert.equal(selection.frontendCommit, '78886582e79896d23519ddcb7c2a0d9b1cbea859');
+  assert.equal(selection.frontendCommit, '55a447f7a72a30b0bdee7cc8e026acce54cd9bf5');
   assert.notEqual(selection.customer.deploymentReference, selection.platform.deploymentReference);
-  assert.equal(selection.evidence.rollback, 'git:conference-manager-api/d190e9b8e2f6f592347b99cf637518b235420a53');
+  assert.equal(selection.evidence.rollback, 'git:conference-manager-api/b302f5291b203410c78edfc91b71be3446382f73');
   assert.ok(Object.isFrozen(selection));
 });
 
 test('the released frontend is required by both selection validation and the fixed checkout', async () => {
   const selection = await readRecurringRuntimeObservationSelection();
   assert.doesNotThrow(() => normalizeRuntimeObservationSelection(selection));
-  for (const frontendCommit of ['513bb387982919a6afa051ee50410d8370dee01f',
+  for (const frontendCommit of ['78886582e79896d23519ddcb7c2a0d9b1cbea859',
+    '513bb387982919a6afa051ee50410d8370dee01f',
     '102ef9d57cd3fff20ac2805ba71982373740aefe',
     '9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87',
     '2e452aff6e5d3db6f040065faece0146e1c6ec19',
