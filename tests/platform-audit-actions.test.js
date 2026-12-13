@@ -29,7 +29,7 @@ test('Actions gate accepts each separate operation only with exact source, indep
   const choices = workflow.match(/options: \[([^\]]+)\]/)[1].split(',').map(value => value.trim());
   for (const operation of ['initialize', 'grants', 'customer_groups', 'microsoft_operations',
     'synthetic_microsoft', 'owner_customer', 'observability_reads', 'customer_request_workflows', 'synthetic_participants',
-    'recovery_preview']) {
+    'recovery_preview', 'recovery_execution']) {
     assert.ok(choices.includes(operation), `${operation} must be selectable in the protected workflow`);
     assert.equal(requirePlatformAuditActionsContext(context(operation)), operation);
   }
@@ -48,7 +48,7 @@ test('Actions gate refuses replay, other actors, source, debug logging, environm
   ];
   for (const operation of ['initialize', 'grants', 'customer_groups', 'microsoft_operations',
     'synthetic_microsoft', 'owner_customer', 'observability_reads', 'customer_request_workflows', 'synthetic_participants',
-    'recovery_preview']) {
+    'recovery_preview', 'recovery_execution']) {
     for (const patch of invalid) assert.throws(() => requirePlatformAuditActionsContext({ ...context(operation), ...patch }),
       { message: 'PLATFORM_AUDIT_ACTIONS_REFUSED' });
     for (const patch of [{ sourceSha: 'c'.repeat(40) }, { environment: 'prod' }, { servicesClosed: false },
@@ -84,7 +84,7 @@ test('public workflow logs omit actual FD3 metadata and private CLI output; a re
       'exec "$REAL_NODE" "$TEST_OFFLINE" "$@"\n', { mode: 0o700 });
     for (const operation of ['initialize', 'grants', 'customer_groups', 'microsoft_operations',
       'synthetic_microsoft', 'owner_customer', 'observability_reads', 'customer_request_workflows', 'synthetic_participants',
-      'recovery_preview']) {
+      'recovery_preview', 'recovery_execution']) {
       const env = { ...context(operation), PATH: `${directory}:/usr/bin:/bin`, REAL_NODE: process.execPath,
         TEST_OFFLINE: fake, TEST_MARKER: marker };
       const result = spawnSync('bash', ['-c', command], { env, encoding: 'utf8' });
@@ -99,7 +99,8 @@ test('public workflow logs omit actual FD3 metadata and private CLI output; a re
                 ? /owner-customer-custody-runtime-grants/ : operation === 'observability_reads'
                   ? /platform-observability-read-runtime-grants/ : operation === 'customer_request_workflows'
                     ? /customer-request-workflow-runtime-grants/ : operation === 'synthetic_participants'
-                      ? /synthetic-participant-runtime-grants/ : /platform-recovery-preview-runtime-grants/);
+                      ? /synthetic-participant-runtime-grants/ : operation === 'recovery_preview'
+                        ? /platform-recovery-preview-runtime-grants/ : /platform-recovery-execution-runtime-grants/);
       rmSync(marker);
       const failed = spawnSync('bash', ['-c', command], { env: { ...env, TEST_EXIT: '1' }, encoding: 'utf8' });
       assert.equal(failed.status, 1); assert.equal(failed.stdout, ''); rmSync(marker);

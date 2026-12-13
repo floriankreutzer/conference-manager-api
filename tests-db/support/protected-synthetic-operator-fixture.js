@@ -15,11 +15,12 @@ import { platformPasskeyFixture } from '../../tests/support/platform-passkey-fix
 // No network or live identity grant. Synthetic Microsoft-shaped operator custody
 // and two actual software P256 keys exercise the pinned verifier and repositories.
 export async function createProtectedSyntheticOperatorFixture(pool,leasePool,
-  { epoch,scopeMode='allowlist',mutationScope='synthetic' }={}) {
+  { epoch,scopeMode='allowlist',mutationScope='synthetic',securityAdmin=false }={}) {
   if (!['all','allowlist'].includes(scopeMode) || !['synthetic','shared'].includes(mutationScope)) {
     throw new TypeError('SYNTHETIC_OPERATOR_FIXTURE_SCOPE_INVALID');
   }
-  const operatorId=randomUUID(),roles=['platform_tenant_operator'];
+  const operatorId=randomUUID(),roles=securityAdmin ? ['platform_security_admin','platform_tenant_operator']
+    : ['platform_tenant_operator'];
   await pool.query(`INSERT INTO platform_operators(id,provider,provider_tenant_reference,provider_subject_reference,scope_mode,roles)
     VALUES($1::uuid,$2,'synthetic-directory',$1::text,$4,$3)`,[operatorId,PLATFORM_ENTRA_PROVIDER,roles,scopeMode]);
   const keys=[platformPasskeyFixture({ operatorId }),platformPasskeyFixture({ operatorId })];
