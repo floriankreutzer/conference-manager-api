@@ -443,7 +443,73 @@ async function authorizeOperatorTarget(client, { operatorId, operatorSecurityVer
   if (result.rowCount !== 1) invalid('PLATFORM_OPERATIONAL_QUOTA_TARGET_DENIED');
 }
 
-export function createPostgresPlatformMeteringRepository(pool, { auditRepository } = {}) {
+async function eventsAfter(client, tenantId, periodStart, watermark, through) {
+  const result = await client.query({
+    name: 'platform-metering-period-late-events',
+    text: `
+      SELECT
+        COUNT(*) FILTER (WHERE dimension = 'requests_created') AS requests_created,
+        COUNT(*) FILTER (WHERE dimension = 'bookings_confirmed') AS bookings_confirmed,
+        COUNT(*) FILTER (
+          WHERE dimension = 'integration_operations'
+        ) AS integration_operations,
+        MAX(ingested_at) AS latest_ingested_at
+      FROM platform_metering_events
+      WHERE tenant_id = $1
+        AND period_start = $2
+        AND ($3::timestamptz IS NULL OR ingested_at > $3::timestamptz)
+        AND ($4::timestamptz IS NULL OR ingested_at <= $4::timestamptz)
+    `,
+    values: [
+      tenantId,
+      periodStart,
+      watermark,
+      through,
+    ],
+  });
+  return result.rows[0];
+}
+
+// Keep the audited base immutable. A newer combined view has no reconciliation
+// of its own. Never carry point-in-time gauges forward to the newer clock.
+async function withPendingEvents(client, record, watermark) {
+  const late = await eventsAfter(client, record.tenantId, record.periodStart, watermark, null);
+  if (!late.latest_ingested_at) return record;
+  const counters = lateEventValues(late);
+  return Object.freeze({
+    ...record, dataState: 'partial', measuredAt: instant(late.latest_ingested_at), reconciledAt: null,
+    values: Object.freeze({
+      active_users: null, active_rooms: null,
+      requests_created: addCounter(record.values.requests_created, counters.requests_created),
+      bookings_confirmed: addCounter(record.values.bookings_confirmed, counters.bookings_confirmed),
+      integration_operations: addCounter(record.values.integration_operations, counters.integration_operations),
+    }),
+  });
+}
+
+// Only a missing period on an audited, authorized read can use this fallback.
+// Use the same repeatable-read snapshot and never infer event coverage from gauges.
+async function currentGauges(client, tenantId, period) {
+  const result = await client.query({
+    name: 'platform-metering-current-gauges',
+    text: `
+      SELECT date_trunc('milliseconds', transaction_timestamp()) AS measured_at,
+        (SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND active) AS active_users,
+        (SELECT COUNT(*) FROM rooms WHERE tenant_id = $1 AND active) AS active_rooms
+      FROM tenants
+      WHERE id = $1 AND transaction_timestamp() >= $2::timestamptz AND transaction_timestamp() < $3::timestamptz
+    `,
+    values: [tenantId, period.start, period.end],
+  });
+  return result.rows[0];
+}
+
+export function createPostgresPlatformMeteringRepository(pool, {
+  auditRepository, observeCurrentGauges = false, readLedger = false,
+} = {}) {
+  if (typeof observeCurrentGauges !== 'boolean' || typeof readLedger !== 'boolean') {
+    invalid('PLATFORM_METERING_GAUGE_CONFIGURATION_INVALID');
+  }
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
     throw new TypeError('POSTGRES_POOL_REQUIRED');
   }
@@ -507,7 +573,7 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
         const increments = Object.fromEntries(DIMENSION_ORDER.map((dimension) => {
           return [dimension, dimension === event.dimension ? 1 : null];
         }));
-        await client.query({
+        const projection = await client.query({
           name: 'platform-metering-period-event-upsert',
           text: `
             INSERT INTO platform_metering_periods (
@@ -558,6 +624,8 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
                 platform_metering_periods.retain_until,
                 EXCLUDED.retain_until
               )
+            WHERE platform_metering_periods.reconciled_at IS NULL
+              OR EXCLUDED.measured_at <= platform_metering_periods.reconciled_at
           `,
           values: [
             event.tenantId,
@@ -571,6 +639,16 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
             increments.integration_operations,
           ],
         });
+        if (projection.rowCount === 0) {
+          // A post-reconciliation event is durable in the ledger. The old
+          // sample cannot advance past its signed reconciliation timestamp.
+          await client.query({
+            name: 'platform-metering-invalidate-complete-base',
+            text: `UPDATE platform_metering_periods SET data_state = 'partial', revision = revision + 1
+              WHERE tenant_id = $1 AND period_start = $2 AND data_state = 'complete'`,
+            values: [event.tenantId, event.period.start],
+          });
+        }
         return Object.freeze({ status: 'recorded' });
       });
     },
@@ -585,7 +663,7 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
         const result = await client.query({
           name: 'platform-metering-period-read',
           text: `
-            SELECT tenant_id, period_start, period_end, data_state, measured_at,
+            SELECT tenant_id, period_start, period_end, data_state, measured_at, event_watermark,
               reconciled_at, active_users, active_rooms, requests_created,
               bookings_confirmed, integration_operations
             FROM platform_metering_periods
@@ -609,17 +687,20 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
             values: valuesFromRow(row),
             quotas,
           });
+          if (readLedger && row.reconciled_at && row.data_state !== 'complete') {
+            record = await withPendingEvents(client, record, instant(row.event_watermark));
+          }
         } else {
+          const observation = observeCurrentGauges && auditEventFor
+            ? await currentGauges(client, tenantId, period) : null;
           record = Object.freeze({
             tenantId,
             periodStart: period.start,
             periodEnd: period.end,
-            dataState: 'unknown',
-            measuredAt: null,
+            dataState: observation ? 'partial' : 'unknown',
+            measuredAt: instant(observation?.measured_at),
             reconciledAt: null,
-            values: Object.freeze(Object.fromEntries(
-              DIMENSION_ORDER.map((dimension) => [dimension, null]),
-            )),
+            values: valuesFromRow(observation),
             quotas,
           });
         }
@@ -665,6 +746,8 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
             name: 'platform-metering-period-lock',
             text: `
               SELECT data_state, measured_at, reconciled_at, active_users, active_rooms,
+                (SELECT MAX(ingested_at) FROM platform_metering_events
+                  WHERE tenant_id = $1 AND period_start = $2) AS ledger_watermark,
                 event_watermark, requests_created, bookings_confirmed,
                 integration_operations, revision, retain_until
               FROM platform_metering_periods
@@ -675,6 +758,9 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
           });
           const existing = current.rows[0] || null;
           currentByPeriod.set(snapshot.period.start, existing);
+          if (existing && [existing.ledger_watermark, existing.reconciled_at].some(
+            value => value && Date.parse(instant(value)) > Date.parse(reconciliationTime),
+          )) return Object.freeze({ status: 'watermark_conflict', periodStart: snapshot.period.start });
           if (existing && snapshot.eventWatermark !== null) {
             const persistedEventWatermark = instant(existing.event_watermark);
             const persistedMeasuredAt = instant(existing.measured_at);
@@ -698,30 +784,9 @@ export function createPostgresPlatformMeteringRepository(pool, { auditRepository
 
         for (const snapshot of snapshots) {
           const existing = currentByPeriod.get(snapshot.period.start);
-          const lateEvents = await client.query({
-            name: 'platform-metering-period-late-events',
-            text: `
-              SELECT
-                COUNT(*) FILTER (WHERE dimension = 'requests_created') AS requests_created,
-                COUNT(*) FILTER (WHERE dimension = 'bookings_confirmed') AS bookings_confirmed,
-                COUNT(*) FILTER (
-                  WHERE dimension = 'integration_operations'
-                ) AS integration_operations,
-                MAX(ingested_at) AS latest_ingested_at
-              FROM platform_metering_events
-              WHERE tenant_id = $1
-                AND period_start = $2
-                AND ($3::timestamptz IS NULL OR ingested_at > $3::timestamptz)
-                AND ingested_at <= $4::timestamptz
-            `,
-            values: [
-              tenantId,
-              snapshot.period.start,
-              snapshot.eventWatermark,
-              reconciliationTime,
-            ],
-          });
-          const next = reconcileProjection(snapshot, existing, lateEvents.rows[0]);
+          const lateEvents = await eventsAfter(client, tenantId, snapshot.period.start,
+            snapshot.eventWatermark, reconciliationTime);
+          const next = reconcileProjection(snapshot, existing, lateEvents);
           if (!existing) {
             await client.query({
               name: 'platform-metering-period-reconcile-insert',

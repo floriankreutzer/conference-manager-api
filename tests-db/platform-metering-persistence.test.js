@@ -205,7 +205,7 @@ test('Platform metering PostgreSQL ledger, reconciliation and quota invariants',
       return Object.freeze({ sequence: auditCalls.length });
     },
   };
-  const repository = createPostgresPlatformMeteringRepository(pool, { auditRepository });
+  const repository = createPostgresPlatformMeteringRepository(pool, { auditRepository, readLedger: true });
   let operatorSecurityVersion;
 
   t.after(async () => {
@@ -226,6 +226,43 @@ test('Platform metering PostgreSQL ledger, reconciliation and quota invariants',
     )
   `);
   operatorSecurityVersion = await seedAuthority(pool);
+
+  await t.test('audited current INT gauges are tenant-scoped, non-persistent and independent of event readiness', async () => {
+    const current = createPostgresPlatformMeteringRepository(pool, { auditRepository, observeCurrentGauges: true });
+    const periodStart = (await pool.query("SELECT date_trunc('month', now(), 'UTC') AS start")).rows[0].start.toISOString();
+    const read = { tenantId: TENANT_A, periodStart, auditEventFor: () => ({ operation: 'metering_read' }) };
+    const scope = [[TENANT_A, TENANT_B]];
+    try {
+      await pool.query(`INSERT INTO users (tenant_id, id, display_name, active)
+        VALUES ($1, gen_random_uuid(), 'Included', true), ($1, gen_random_uuid(), 'Inactive', false),
+               ($2, gen_random_uuid(), 'Foreign', true)`, [TENANT_A, TENANT_B]);
+      await pool.query("INSERT INTO sites (tenant_id,id,name) VALUES ($1,'site','Site'), ($2,'site','Site')",
+        [TENANT_A, TENANT_B]);
+      await pool.query(`INSERT INTO rooms (tenant_id, id, site_id, name, capacity, active)
+        VALUES ($1, 'room', 'site', 'Inactive', 1, false), ($2, 'room', 'site', 'Foreign', 1, true)`, [TENANT_A, TENANT_B]);
+      const observed = await current.readPeriod(read);
+      assert.equal(observed.dataState, 'partial');
+      assert.ok(Date.parse(observed.measuredAt) >= Date.parse(periodStart));
+      assert.equal(observed.reconciledAt, null);
+      assert.deepEqual(observed.values, { active_users: 1, active_rooms: 0,
+        requests_created: null, bookings_confirmed: null, integration_operations: null });
+      assert.equal((await current.readPeriod({ ...read, auditEventFor: undefined })).dataState, 'unknown');
+      assert.equal((await repository.readPeriod(read)).dataState, 'unknown');
+      for (const month of ['2020-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z']) {
+        const missing = await current.readPeriod({ ...read, periodStart: month });
+        assert.equal(missing.dataState, 'unknown');
+        assert.equal(missing.measuredAt, null);
+        assert.ok(Object.values(missing.values).every(value => value === null));
+      }
+      rejectAudit = true;
+      await assert.rejects(current.readPeriod(read), /AUDIT_PROBE_REJECTED/);
+    } finally {
+      rejectAudit = false;
+      await pool.query('DELETE FROM rooms WHERE tenant_id = ANY($1::uuid[])', scope);
+      await pool.query('DELETE FROM sites WHERE tenant_id = ANY($1::uuid[])', scope);
+      await pool.query('DELETE FROM users WHERE tenant_id = ANY($1::uuid[])', scope);
+    }
+  });
 
   await t.test('concurrent event replay increments one Tenant period exactly once', async () => {
     const receipts = await Promise.all([
@@ -349,7 +386,7 @@ test('Platform metering PostgreSQL ledger, reconciliation and quota invariants',
           integration_operations: 0,
         }),
       }],
-      reconciledAt: instantAfter(firstWatermark),
+      reconciledAt: firstWatermark,
     });
     const receipts = await Promise.all([
       repository.reconcilePeriods(firstReconciliation),
@@ -371,19 +408,31 @@ test('Platform metering PostgreSQL ledger, reconciliation and quota invariants',
       requests: Number(row.rows[0].requests_created),
     }, { revision: 2, state: 'complete', requests: 1 });
 
-    await repository.recordEvent(event({
+    const laterBooking = event({
       sourceEventKey: EVENT_KEY_B,
       payloadDigest: PAYLOAD_DIGEST_B,
       eventType: 'booking.confirmed',
       dimension: 'bookings_confirmed',
       occurredAt: '2026-08-11T00:00:00.000Z',
       recordedAt: '2026-08-11T00:00:01.000Z',
-    }));
+    });
+    assert.equal((await repository.recordEvent(laterBooking)).status, 'recorded');
+    assert.equal((await repository.recordEvent(laterBooking)).status, 'duplicate');
     const late = await repository.readPeriod({ tenantId: TENANT_A, periodStart: PERIOD_START });
     assert.equal(late.dataState, 'partial');
     assert.equal(late.values.bookings_confirmed, 1);
 
     const secondWatermark = await latestEventWatermark(pool, TENANT_A);
+    assert.ok(Date.parse(secondWatermark) > Date.parse(firstWatermark));
+    assert.equal(late.measuredAt, secondWatermark);
+    assert.equal(late.reconciledAt, null);
+    assert.equal(late.values.active_users, null);
+    const restricted = createPostgresPlatformMeteringRepository(pool, { auditRepository });
+    const base = await restricted.readPeriod({ tenantId: TENANT_A, periodStart: PERIOD_START });
+    assert.equal(base.dataState, 'partial');
+    assert.equal(base.reconciledAt, firstWatermark);
+    assert.equal(base.measuredAt, firstWatermark);
+    assert.equal((await repository.reconcilePeriods(firstReconciliation)).status, 'watermark_conflict');
     await repository.reconcilePeriods(reconciliation({
       periods: [{
         periodStart: PERIOD_START,

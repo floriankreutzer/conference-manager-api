@@ -125,6 +125,19 @@ It cannot contain User IDs, Request IDs, titles, subjects, attendees, free-text 
 provider payloads or source-event identities. Tenant-facing access is not part of this contract. If
 added later, it requires a separate same-Tenant policy and a separately reviewed minimized DTO.
 
+### Protected INT current-month observation (CO-84, QA-09)
+
+When the authorized, audited Platform read finds no period row, protected INT
+can count active Users and Rooms for that exact Tenant inside the same
+repeatable-read snapshot. Only the current UTC month qualifies. Database time
+supplies the observation clock. A measured empty set is zero. All three event
+values remain null, the period is partial and the reconciliation clock is null.
+The response requires a successful Platform audit append. No period is written,
+no raw records leave the repository and no additional database privilege is
+needed. Stored periods take precedence. Historical, future, quota, Demo and
+non-INT reads retain their existing semantics. This observation establishes
+neither producer completeness nor an authorized reconciliation.
+
 ## Reconciliation and backfill
 
 Reconciliation reads values through the injected authoritative usage-source port; an operator
@@ -144,6 +157,20 @@ quota receipts and current rollups are retained for at least 24 months; protecte
 early deletion or mutation. A source correction may replace a value or make a current projection
 partial only because the prior revision remains reproducible. Rollback migration 033 refuses to
 drop any retained P1 data and requires reviewed cleanup after retention.
+
+### Events received after reconciliation
+
+An event ingested after the last reconciliation must not advance the old
+snapshot clock past its reconciliation, or manufacture a new audit time.
+The same period lock serializes ledger insertion and invalidation of a
+previous complete projection. A duplicate still has no effect. Ledger-enabled
+reads combine only events after the stored ingestion watermark with the base
+counters, suppress the old gauges and report a partial view with no new
+reconciliation time. A subsequent authorized reconciliation must cover all
+durable events through its own clock. Older attempts fail before any audit
+or period update. Protected runtime roles do not read the ledger and keep
+the dated base with its original clocks until authorized reconciliation.
+A partial projection cannot qualify a quota decision.
 
 ## Operational quota semantics
 
