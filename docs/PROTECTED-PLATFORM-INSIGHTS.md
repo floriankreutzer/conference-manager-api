@@ -166,3 +166,31 @@ The implementation and synthetic contract/security tests do not prove that a liv
 credential has been installed or a report read. Qualification must bind the actual
 API/frontend release, protected UI readback and unchanged source clocks. Keep
 private reports and provider credentials out of repository/CI evidence.
+
+## CO-84 · Bounded synthetic INT usage replay
+
+Product collection stays read-only. An independent offline owner command,
+`node scripts/replay-int-synthetic-usage.mjs`, can record current UTC month
+usage from committed, verified Tenant audit chains. Do not schedule it. Use only
+after review of the exact source, operational budget, custody and target epoch.
+The command takes no arguments. It requires the same database, role, epoch and
+two distinct audit keys as Product collection, plus `PROTECTED_ENVIRONMENT=int`,
+`PROTECTED_PRODUCT_DATA_PROFILE=synthetic` and the explicit write intent
+`PROTECTED_USAGE_OPERATION=replay-current-synthetic-month`. It accepts no
+customer selection, caller counters, raw event input or supplied observation time.
+
+The owner transaction holds the existing epoch lease, checks both chains and
+the full migration ledger and locks the active generation and operator version.
+Only successful initial Request creation, valid confirmation transitions and
+completed Microsoft 365 connection verification are bound to the three fixed
+recorder methods. Calendar operations, failures, resubmissions, superseded
+generations and real customers do not contribute. A namespaced UUIDv8 derived
+from the signed Tenant chain entry identifies each source. Exact retries are
+deduplicated. A failed batch rolls back. The normal ledger retention applies.
+Repeat only within approved operations after reviewing an uncertain result.
+
+This is a partial synthetic source. It does not activate producer completeness,
+grant runtime ledger access, update quotas, manufacture a reconciliation,
+replace the private Product report or establish Pilot coverage. A period with
+recorded counters still needs an authorized gauge reconciliation. Qualify the
+source window and approved integration coverage before any wider rollout.

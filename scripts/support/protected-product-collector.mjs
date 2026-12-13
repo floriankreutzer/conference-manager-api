@@ -10,6 +10,16 @@ import { createSegmentRowVerifier, mapEventRow, PLATFORM_AUDIT_EVENT_COLUMNS }
   from '../../src/persistence/postgres/platform-audit-integrity.js';
 import { platformProductFacts } from '../../src/persistence/postgres/platform-product-runtime-facts.js';
 import { compileRuntimeProductReport } from '../../src/observability/product-runtime-report.js';
+import { AUDIT_ACTION } from '../../src/audit/event.js';
+import { createPostgresPlatformAuditRepository } from '../../src/persistence/postgres/platform-audit-repository.js';
+import { createPostgresPlatformOperatorRepository } from '../../src/persistence/postgres/platform-operator-repository.js';
+import { createPostgresPlatformMeteringRepository, createPostgresPlatformUsageSource }
+  from '../../src/persistence/postgres/platform-metering-repository.js';
+import { createPlatformAuditService } from '../../src/platform/audit/audit-service.js';
+import { createPlatformAuthorizationPolicy } from '../../src/platform/identity/policy.js';
+import { createPlatformTenantTargetPolicy } from '../../src/platform/identity/tenant-target-policy.js';
+import { createPlatformMeteringService, createPlatformUsageEventSourceAuthority }
+  from '../../src/platform/application/metering-service.js';
 import { DAY_MS } from '../../src/observability/product-delivery-contract.js';
 
 const MAX_EVENTS = 2000;
@@ -62,14 +72,24 @@ async function platformSource(query, tenantIds, epoch, secret, maximum) {
     previous = checkpoint.checkpoint_hash;
   }
   if (previous !== row.terminal_checkpoint_hash) refuse();
-  return { state: 'available', startedAt: row.created_at,
+  return { state: 'available', segmentId: row.id, startedAt: row.created_at,
     events: platformProductFacts(events.rows.map(mapEventRow)).filter(event => tenantIds.includes(event.tenantId)) };
 }
 
 // Offline owner only, bound to the existing INT database and immutable security
 // epoch. No runtime grant, public ingestion route, tenant selector or Demo import.
-export async function collectProtectedProductReport({ pool, leasePool, expectedOfflineRole, securityEpoch, dataProfile,
-  tenantAuditHmacSecret, platformAuditHmacSecret } = {}) {
+export function collectProtectedProductReport(input) {
+  return withVerifiedSources(input, false);
+}
+
+// Separate owner operation. Product collection cannot select this path via input.
+export async function replaySyntheticUsage(input) {
+  if (input?.dataProfile !== 'synthetic') refuse();
+  return withVerifiedSources({ ...input, dataProfile: 'synthetic' }, true);
+}
+
+async function withVerifiedSources({ pool, leasePool, expectedOfflineRole, securityEpoch, dataProfile,
+  tenantAuditHmacSecret, platformAuditHmacSecret } = {}, replay) {
   if (!pool?.connect || !pool?.query || !leasePool?.connect || !leasePool?.query || pool===leasePool
     || !isInternalUuid(securityEpoch) || !['real','synthetic'].includes(dataProfile)
     || typeof expectedOfflineRole !== 'string' || !/^[a-z][a-z0-9_]{2,62}$/.test(expectedOfflineRole)
@@ -115,6 +135,26 @@ export async function collectProtectedProductReport({ pool, leasePool, expectedO
       const ids = tenants.rows.map(row => row.tenant_id);
       const tenant = await tenantSource(query, ids, tenantAuditHmacSecret);
       const platform = await platformSource(query, ids, securityEpoch, platformAuditHmacSecret, MAX_EVENTS - tenant.rawCount);
+      if (replay) {
+        const owners = await query(`SELECT pg_get_userbyid(relowner) AS role FROM pg_class
+          WHERE oid IN ('public.platform_metering_events'::regclass,'public.platform_metering_periods'::regclass)`);
+        if (owners.rows.length !== 2 || owners.rows.some(row => row.role !== expectedOfflineRole)) refuse();
+        const locked = await query(`SELECT r.tenant_id,g.activated_at FROM tenant_runtime_registry r
+          JOIN synthetic_tenant_generations g ON g.id=r.generation_id AND g.environment=r.environment
+          JOIN platform_operators o ON o.id=g.operator_id
+          WHERE r.environment='int' AND r.mode='synthetic' AND r.tenant_id=ANY($1::uuid[])
+            AND g.state='active' AND g.security_epoch=$2 AND o.status='active'
+            AND o.security_version=g.operator_security_version
+          ORDER BY r.tenant_id FOR SHARE OF r,g,o`, [ids,securityEpoch]);
+        if (!ids.length || locked.rows.length !== ids.length) refuse();
+        const starts = new Map(locked.rows.map((row,index) => {
+          if (row.tenant_id !== ids[index]) refuse();
+          return [row.tenant_id, Math.max(binding.rows[0].epoch_started_at.getTime(),
+            platform.startedAt.getTime(), tenants.rows[index].created_at.getTime(), row.activated_at.getTime())];
+        }));
+        return replayVerifiedUsage({ pool, events: tenant.events, starts, now, deadline,
+          securityEpoch, segmentId: platform.segmentId, platformAuditHmacSecret });
+      }
       const revisions = await query(`SELECT tenant_id,request_id,request_version,operation,captured_at,
         actor_role_at_action,record->>'status' AS request_status FROM request_revisions
         WHERE tenant_id=ANY($1::uuid[]) AND operation='transitioned' AND captured_at >= $2 AND captured_at < $3
@@ -132,6 +172,73 @@ export async function collectProtectedProductReport({ pool, leasePool, expectedO
         environment: 'production', accessMode: 'application_passkey',
         sourceContext: { runtimeEnvironment: 'int', dataProfile, securityEpochDigest: digest(securityEpoch) },
         tenant, platform, revisions: { state: 'available', rows } });
-    }, { isolationLevel: 'REPEATABLE READ', readOnly: true }));
+    }, { isolationLevel: 'REPEATABLE READ', readOnly: !replay }));
   } catch { refuse(); }
+}
+
+function recorderFor(pool, auditRepository, now) {
+  const authority = createPlatformUsageEventSourceAuthority();
+  const authorizationPolicy = createPlatformAuthorizationPolicy();
+  const tenantTargetPolicy = createPlatformTenantTargetPolicy({
+    operatorRepository: createPostgresPlatformOperatorRepository(pool, { auditRepository }),
+  });
+  return authority.bindRecorder(createPlatformMeteringService({
+    repository: createPostgresPlatformMeteringRepository(pool, { auditRepository }),
+    usageSource: createPostgresPlatformUsageSource(pool, { counterProducersReady: false }),
+    auditService: createPlatformAuditService({ repository: auditRepository, authorizationPolicy, tenantTargetPolicy }),
+    authorizationPolicy, tenantTargetPolicy, usageEventSourcePolicy: authority.policy, clock: () => now.getTime(),
+  }));
+}
+
+// UUIDv8 from the immutable, signed chain entry. Neither retrieval time nor
+// a user-controlled correlation identifier is a source identity.
+function eventId(event) {
+  const bytes = createHash('sha256').update(JSON.stringify([
+    'int-synthetic-usage-v1', event.tenantId, event.eventHash,
+  ])).digest();
+  bytes[6] = 0x80 | (bytes[6] & 15);
+  bytes[8] = 0x80 | (bytes[8] & 63);
+  const hex = bytes.subarray(0, 16).toString('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+function producer(event, recorder) {
+  if (event.outcome !== 'success') return null;
+  if (event.action === AUDIT_ACTION.REQUEST_CREATED && event.targetType === 'request'
+    && event.previousState === null && event.newState?.status === 'Submitted'
+    && event.newState.requestVersion === 1 && event.metadata?.operation === 'request_create') {
+    return recorder.recordRequestCreated;
+  }
+  if (event.action === AUDIT_ACTION.REQUEST_TRANSITION && event.targetType === 'request'
+    && ['Submitted', 'In Review'].includes(event.previousState?.status)
+    && event.newState?.status === 'Confirmed' && event.metadata?.transition === 'confirm') {
+    return recorder.recordBookingConfirmed;
+  }
+  if (event.action === AUDIT_ACTION.INTEGRATION_VERIFIED && event.targetType === 'integration'
+    && event.newState?.provider === 'microsoft365' && event.newState.status === 'connected'
+    && event.metadata?.operation === 'verify') return recorder.recordIntegrationOperationCompleted;
+  return null;
+}
+
+async function replayVerifiedUsage({ pool, events, starts, now, deadline,
+  securityEpoch, segmentId, platformAuditHmacSecret }) {
+  const recorder = recorderFor(pool, createPostgresPlatformAuditRepository(pool, {
+    hmacSecret: platformAuditHmacSecret, segment: { id: segmentId, environment: 'int', deploymentEpoch: securityEpoch },
+  }), now);
+  const month = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  let recorded = 0, duplicates = 0;
+  for (const event of events) {
+    const start = starts.get(event.tenantId);
+    if (!Number.isSafeInteger(start) || start > now.getTime()) throw new Error('USAGE_SCOPE_INVALID');
+    const occurred = Date.parse(event.occurredAt);
+    if (occurred < Math.max(start, month) || occurred >= now.getTime()) continue;
+    const record = producer(event, recorder);
+    if (!record) continue;
+    if (performance.now() >= deadline) throw new Error('USAGE_TIMEOUT');
+    const receipt = await record({ tenantId: event.tenantId, occurredAt: event.occurredAt, sourceEventId: eventId(event) });
+    if (receipt.status === 'recorded') recorded++;
+    else duplicates++;
+  }
+  if (performance.now() >= deadline) throw new Error('USAGE_TIMEOUT');
+  return Object.freeze({ recorded, duplicates });
 }
