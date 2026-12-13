@@ -7,6 +7,7 @@ import { migrateUp } from '../scripts/db-migrations.mjs';
 import { createPostgresAuditRepository } from '../src/persistence/postgres/audit-repository.js';
 import { createPostgresPlatformAuditRepository } from '../src/persistence/postgres/platform-audit-repository.js';
 import { createPostgresPlatformAuditSegmentInitializer } from '../src/persistence/postgres/platform-audit-segment-initializer.js';
+import { createPostgresPlatformMeteringRepository } from '../src/persistence/postgres/platform-metering-repository.js';
 import { PLATFORM_ENTRA_PROVIDER } from '../src/domain/identity-provider.js';
 import { collectProtectedProductReport, replaySyntheticUsage } from '../scripts/support/protected-product-collector.mjs';
 
@@ -88,6 +89,22 @@ test('CO-84 signed synthetic usage excludes failures, foreign generations, real 
   assert.deepEqual((await pool.query(`SELECT tenant_id,requests_created,bookings_confirmed,integration_operations,
     data_state FROM platform_metering_periods`)).rows,[{ tenant_id: tenant, requests_created: '1',
     bookings_confirmed: '1',integration_operations: '1',data_state: 'partial' }]);
+  const current = createPostgresPlatformMeteringRepository(pool, { observeCurrentGauges: true,
+    auditRepository: { async appendWithClient(client, evidence, { expectedTargetTenantId }) {
+      assert.equal(expectedTargetTenantId, tenant);
+      assert.equal(evidence, 'metering_read');
+      return { sequence: 1 };
+    } } });
+  const periodStart = (await pool.query("SELECT date_trunc('month', now(), 'UTC') AS start")).rows[0].start.toISOString();
+  const read = { tenantId: tenant, periodStart };
+  const stored = await current.readPeriod(read);
+  assert.equal(stored.values.active_users, null);
+  const observed = await current.readPeriod({ ...read, auditEventFor: () => 'metering_read' });
+  assert.equal(observed.dataState, 'partial');
+  assert.equal(observed.reconciledAt, null);
+  assert.deepEqual(observed.values, { active_users: 1, active_rooms: 0, requests_created: 1,
+    bookings_confirmed: 1, integration_operations: 1 });
+  assert.deepEqual(await current.readPeriod(read), stored);
   await pool.query(`UPDATE tenants SET status='archived' WHERE id IN
     (SELECT tenant_id FROM tenant_runtime_registry WHERE generation_id=$1)`,[generation]);
   await pool.query(`UPDATE synthetic_tenant_generations SET state='archived',archived_at=clock_timestamp(),revision=revision+1

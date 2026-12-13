@@ -84,6 +84,8 @@ export function createPostgresPlatformPersistence(config,{ protectedRuntime=null
   });
   const meteringRepository = createPostgresPlatformMeteringRepository(pool, {
     auditRepository,
+    observeCurrentGauges: protectedRuntime?.environment === 'int',
+    readLedger: protectedRuntime === null,
   });
   const usageSource = createPostgresPlatformUsageSource(pool, {
     counterProducersReady: false,
