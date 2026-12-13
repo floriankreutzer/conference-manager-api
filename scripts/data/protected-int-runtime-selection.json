@@ -1,22 +1,22 @@
 {
   "environment": "int",
-  "deployedSourceCommit": "b302f5291b203410c78edfc91b71be3446382f73",
-  "frontendCommit": "78886582e79896d23519ddcb7c2a0d9b1cbea859",
+  "deployedSourceCommit": "5e4f80cd7712c5010bc755d14b97f68ec27805ab",
+  "frontendCommit": "55a447f7a72a30b0bdee7cc8e026acce54cd9bf5",
   "serviceVersion": "cm-int-20261021",
   "customer": {
-    "deploymentReference": "dep-dcer4jt6e07s73agscdg",
-    "deployedAt": "2026-12-12T20:45:51.961Z",
-    "frontendSha256": "f6d4dcbdede33ef7e96a24198d2ea407dde9b5e8979a87534efa5e7c6b3bc37b"
+    "deploymentReference": "dep-dcffs40473hc73ahniu0",
+    "deployedAt": "2026-12-13T20:21:35.431Z",
+    "frontendSha256": "4c7d8b29acc18a06a4339941192c36bb891c3884b45a0e9e6e4a7784f6fd846b"
   },
   "platform": {
-    "deploymentReference": "dep-dcer4jt6e07s73agsd40",
-    "deployedAt": "2026-12-12T20:45:56.060Z",
-    "frontendSha256": "a71e065c0fd5204f2b22264a81f632a9618424f3cfa8084d7a7422f1beef9964"
+    "deploymentReference": "dep-dcffs40473hc73ahnj00",
+    "deployedAt": "2026-12-13T20:21:36.583Z",
+    "frontendSha256": "9e8d041835604801bb4b7b3ca2f51f6bd73595ecbf25a4944c59a5a39901b7ce"
   },
   "evidence": {
-    "release": "jira:CO-311",
-    "change": "github:conference-manager-api/pull/465",
-    "rollback": "git:conference-manager-api/d190e9b8e2f6f592347b99cf637518b235420a53",
-    "runbook": "git:conference-manager-api/ef6e45a21592cd20369e87c377548c2aa043ec86/docs/QA-20261212-ROOM-PLAN-INT-CONFIGURATION.md"
+    "release": "jira:CO-84",
+    "change": "github:conference-manager-api/pull/471",
+    "rollback": "git:conference-manager-api/b302f5291b203410c78edfc91b71be3446382f73",
+    "runbook": "git:conference-manager-api/dc0122aef456e76b3905faaef1730dab1da10d2a/docs/QA-20261213-RECOVERY-INT-CONFIGURATION.md"
   }
 }
