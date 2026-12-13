@@ -274,15 +274,16 @@ function packageRow(row, { includeTemplate = false } = {}) {
 }
 
 export function createPostgresPlatformOperationReceiptRepository(pool) {
-  if (!pool || typeof pool.query !== 'function') throw new TypeError('POSTGRES_POOL_REQUIRED');
+  if (!pool || typeof pool.connect !== 'function') throw new TypeError('POSTGRES_POOL_REQUIRED');
   return Object.freeze({
     async find({ authorization, operation, tenantId, idempotencyKey }) {
-      return findPlatformOperationReceipt(pool, {
+      // Reuse the proof transaction even when the protected business pool has one connection.
+      return withPostgresTransaction(pool, client => findPlatformOperationReceipt(client, {
         operatorId: requirePlatformOperatorId(authorization),
         operation,
         tenantId,
         idempotencyKey,
-      });
+      }), { readOnly: true });
     },
   });
 }

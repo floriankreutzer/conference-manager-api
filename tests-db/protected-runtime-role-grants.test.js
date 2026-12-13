@@ -16,6 +16,7 @@ import { createPlatformAuthorizationPolicy } from '../src/platform/identity/poli
 import { createProtectedSyntheticCustomerAccess } from '../src/protected-synthetic-customer-access-composition.js';
 import { createSyntheticHandoffBrowserBinding } from '../src/identity/synthetic-handoff-browser-binding.js';
 import { createProtectedSyntheticOperatorFixture } from './support/protected-synthetic-operator-fixture.js';
+import { exerciseRestrictedRecovery } from './support/restricted-recovery.js';
 import { grantProtectedRuntimeRoles } from '../scripts/support/protected-runtime-role-grants.mjs';
 import { migrateUp } from '../scripts/db-migrations.mjs';
 
@@ -104,7 +105,7 @@ async t=>{
       .rows[0].security_epoch,epoch);
   });
 
-  const owner=await createProtectedSyntheticOperatorFixture(pool,ownerLease,{ epoch });
+  const owner=await createProtectedSyntheticOperatorFixture(pool,ownerLease,{ epoch,securityAdmin: true });
   const authorizationPolicy=createPlatformAuthorizationPolicy(),audit=createPostgresAuditRepository(pool,{ hmacSecret: 'a'.repeat(48) });
   const generationService=createSyntheticGenerationService({ ...protection,passkeyService: owner.auth,authorizationPolicy,
     repository: createPostgresSyntheticGenerationRepository(pool,{ ...protection,tenantAuditRepository: audit,
@@ -156,6 +157,8 @@ async t=>{
     'INSERT INTO platform_recovery_contexts (break_glass_grant_id) VALUES (NULL)']) {
     await assert.rejects(platform.query(statement),{ code: '42501' });
   }
+  await exerciseRestrictedRecovery({ pool,platform,restricted,owner,protection,session,audit,authorizationPolicy });
+  assert.equal((await customer.sessionService.resolvePrincipal(request)).session.id,session.principal.session.id);
   await pool.query('UPDATE platform_sessions SET revoked_at=clock_timestamp() WHERE id=$1',[owner.current().principal.session.id]);
   assert.equal(await customer.sessionService.resolvePrincipal(request),null);
   assert.equal(await audit.verifyTenantChain(session.principal.tenantId),true);

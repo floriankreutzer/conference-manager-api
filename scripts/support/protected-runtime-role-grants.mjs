@@ -312,3 +312,18 @@ export async function grantPlatformRecoveryPreviewRuntimeRoles(pool,input,option
   try { return await grantIncrementalRuntimeRoles(pool,platformRecoveryPreviewRoleGrantPlan(input),options); }
   catch { failed(); }
 }
+
+// Separate offline operation. Never widen the preview or fresh-role plan.
+export function platformRecoveryExecutionRoleGrantPlan(input) {
+  const base=platformAuditSegmentRoleGrantPlan(input);
+  const grant=privileges=>grantTable({ name: 'platform_recovery_contexts',privileges },'cm_protected_int_platform');
+  return Object.freeze({ ...base,statements: Object.freeze([
+    grant('SELECT(id,operator_id,operation,tenant_id,target_id,state_binding,expires_at,used_at)'),
+    grant('UPDATE(used_at)'),
+  ]) });
+}
+
+export async function grantPlatformRecoveryExecutionRuntimeRoles(pool,input,options={}) {
+  try { return await grantIncrementalRuntimeRoles(pool,platformRecoveryExecutionRoleGrantPlan(input),options); }
+  catch { failed(); }
+}

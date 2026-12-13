@@ -1,3 +1,5 @@
+import { PlatformOperationConflictError,PlatformOperationUnavailableError }
+  from '../../platform/application/platform-operation-errors.js';
 import { createProtectedPlatformTenantCustodySql } from './protected-platform-tenant-custody.js';
 import { randomUUID } from 'node:crypto';
 import { withPostgresTransaction } from './transaction.js';
@@ -12,6 +14,11 @@ import { requirePlatformOperatorId } from './platform-operations-query.js';
 import { createPlatformOperationCursorCodec } from './platform-operations-query.js';
 
 const ENTRA_IDENTITY_PROVIDER = 'microsoft_entra';
+
+function recoveryFailure(error) {
+  if (error?.code === '42501') throw new PlatformOperationUnavailableError('PLATFORM_RECOVERY_EXECUTION_UNAVAILABLE');
+  throw error;
+}
 
 function instant(value) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -130,7 +137,8 @@ export function createPostgresPlatformRecoveryRepository(pool, {
         `,
         values: [context.contextId, values.occurredAt],
       });
-      if (consumed.rowCount !== 1) return Object.freeze({ outcome: 'used' });
+      // The target has already changed. A lost consume must abort the entire transaction.
+      if (consumed.rowCount !== 1) throw new PlatformOperationConflictError('PLATFORM_RECOVERY_CONTEXT_USED');
       await appendPlatformMutationEvidence(client, values.evidence, values.tenantId, audit);
       await storePlatformOperationReceipt(client, {
         operatorId,
@@ -142,7 +150,7 @@ export function createPostgresPlatformRecoveryRepository(pool, {
         occurredAt: values.occurredAt,
       });
       return result;
-    });
+    }).catch(recoveryFailure);
   }
 
   const recoveryInspector = Object.freeze({
@@ -336,7 +344,7 @@ export function createPostgresPlatformRecoveryRepository(pool, {
     async findForExecution({ authorization, contextId }) {
       return withPostgresTransaction(pool, client => findContext(client, {
         operatorId: requirePlatformOperatorId(authorization), contextId,
-      }), { readOnly: true });
+      }), { readOnly: true }).catch(recoveryFailure);
     },
   });
 

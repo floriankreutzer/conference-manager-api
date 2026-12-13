@@ -200,3 +200,24 @@ rerun initial role installation or apply ad hoc SQL to a live runtime. Keep
 reviewed role qualification separate from the actual grant receipt and live
 preview/cancel evidence. This change performs no grant or recovery operation by
 itself.
+
+## Existing INT Platform recovery execution
+
+CO-84 separates the optional `recovery_execution` operation from preview
+installation. With only preview installed, a recovery read can fail with
+insufficient privilege. Execution now fails closed with a sanitized 503 on
+that condition. Do not retry a mutation to diagnose the deployment.
+
+The same protected offline workflow, owner, exact Main, recovery evidence,
+ledger, signed segment and drained-role gates above apply. The delta only
+reads the eight context lookup and binding columns and permits updating
+`used_at` on INT Platform. These are column privileges across the recovery
+table, not a row filter or a user-session-only SQL capability. The application
+must still enforce operator, proof, operation, Tenant, target, version,
+expiry and single use. The database trigger protects consumed contexts.
+Customer, DEV, PROD, fresh installation and preview-only plans are unchanged.
+
+Record the separate grant receipt before validating execution with an
+isolated disposable target. Verify both audit trails and idempotent replay.
+If qualification fails keep services closed and follow the approved recovery
+plan. The preview operation does not revoke a previous execution grant.

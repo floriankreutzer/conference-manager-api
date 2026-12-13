@@ -1,7 +1,8 @@
 import { normalizePlatformAuditSegmentRequest } from '../../src/operator/platform-audit-segment-request.js';
 import { platformAuditSegmentRoleGrantPlan,customerMicrosoftGroupRoleGrantPlan,platformMicrosoftOperationRoleGrantPlan,
   syntheticMicrosoftCustodyRoleGrantPlan,ownerCustomerCustodyRoleGrantPlan,platformObservabilityReadRoleGrantPlan,
-  customerRequestWorkflowRoleGrantPlan,syntheticParticipantRoleGrantPlan,platformRecoveryPreviewRoleGrantPlan }
+  customerRequestWorkflowRoleGrantPlan,syntheticParticipantRoleGrantPlan,platformRecoveryPreviewRoleGrantPlan,
+  platformRecoveryExecutionRoleGrantPlan }
   from './protected-runtime-role-grants.mjs';
 import { requireOwnerMainActionsContext } from './owner-main-actions-context.mjs';
 
@@ -21,7 +22,8 @@ export function requirePlatformAuditActionsContext(env) {
   try {
     requireOwnerMainActionsContext(env, 'protected-int-audit-segment.yml');
     const operations=['initialize', 'grants', 'customer_groups', 'microsoft_operations', 'synthetic_microsoft',
-      'owner_customer', 'observability_reads', 'customer_request_workflows', 'synthetic_participants', 'recovery_preview'];
+      'owner_customer', 'observability_reads', 'customer_request_workflows', 'synthetic_participants', 'recovery_preview',
+      'recovery_execution'];
     if (!operations.includes(env.INT_AUDIT_OPERATION)) refuse();
     const expected = json(env.CM_INT_AUDIT_EXPECTED_JSON);
     // Reuse the canonical closed request validator for independent expected values.
@@ -34,7 +36,7 @@ export function requirePlatformAuditActionsContext(env) {
         microsoft_operations: platformMicrosoftOperationRoleGrantPlan,synthetic_microsoft: syntheticMicrosoftCustodyRoleGrantPlan,
         owner_customer: ownerCustomerCustodyRoleGrantPlan,observability_reads: platformObservabilityReadRoleGrantPlan,
         customer_request_workflows: customerRequestWorkflowRoleGrantPlan,synthetic_participants: syntheticParticipantRoleGrantPlan,
-        recovery_preview: platformRecoveryPreviewRoleGrantPlan };
+        recovery_preview: platformRecoveryPreviewRoleGrantPlan,recovery_execution: platformRecoveryExecutionRoleGrantPlan };
       const plan=plans[env.INT_AUDIT_OPERATION](request);
       if (request.environment !== 'int' || plan.segmentId !== expected.segmentId
         || request.securityEpoch !== expected.deploymentEpoch) refuse();

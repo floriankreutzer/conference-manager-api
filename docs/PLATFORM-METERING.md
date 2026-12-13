@@ -134,7 +134,12 @@ supplies the observation clock. A measured empty set is zero. All three event
 values remain null, the period is partial and the reconciliation clock is null.
 The response requires a successful Platform audit append. No period is written,
 no raw records leave the repository and no additional database privilege is
-needed. Stored periods take precedence. Historical, future, quota, Demo and
+needed. If an unreconciled event-only row exists, the same observation
+includes the committed counters in that snapshot. Its time describes the read,
+not a new event or reconciliation. The persisted measurement, ledger watermark
+and counters do not change. Missing counters remain unknown and even five
+populated dimensions stay partial. Never overlay a reconciled period or a
+stored gauge measurement. Historical, future, quota, Demo and
 non-INT reads retain their existing semantics. This observation establishes
 neither producer completeness nor an authorized reconciliation.
 

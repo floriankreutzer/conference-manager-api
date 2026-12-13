@@ -487,7 +487,7 @@ async function withPendingEvents(client, record, watermark) {
   });
 }
 
-// Only a missing period on an audited, authorized read can use this fallback.
+// Only an audited, authorized read can observe missing gauges.
 // Use the same repeatable-read snapshot and never infer event coverage from gauges.
 async function currentGauges(client, tenantId, period) {
   const result = await client.query({
@@ -674,35 +674,26 @@ export function createPostgresPlatformMeteringRepository(pool, {
         });
         const quotas = await loadQuotaRows(client, tenantId);
         const row = result.rows[0];
-        let record;
-        if (row) {
-          if (row.tenant_id !== tenantId) invalid('PLATFORM_METERING_TENANT_SCOPE_MISMATCH');
-          record = Object.freeze({
-            tenantId,
-            periodStart: instant(row.period_start),
-            periodEnd: instant(row.period_end),
-            dataState: row.data_state,
-            measuredAt: instant(row.measured_at),
-            reconciledAt: instant(row.reconciled_at),
-            values: valuesFromRow(row),
-            quotas,
-          });
-          if (readLedger && row.reconciled_at && row.data_state !== 'complete') {
-            record = await withPendingEvents(client, record, instant(row.event_watermark));
-          }
-        } else {
-          const observation = observeCurrentGauges && auditEventFor
-            ? await currentGauges(client, tenantId, period) : null;
-          record = Object.freeze({
-            tenantId,
-            periodStart: period.start,
-            periodEnd: period.end,
-            dataState: observation ? 'partial' : 'unknown',
-            measuredAt: instant(observation?.measured_at),
-            reconciledAt: null,
-            values: valuesFromRow(observation),
-            quotas,
-          });
+        if (row && row.tenant_id !== tenantId) invalid('PLATFORM_METERING_TENANT_SCOPE_MISMATCH');
+        const eventOnly = row?.data_state === 'partial' && row.reconciled_at === null
+          && row.active_users === null && row.active_rooms === null && row.event_watermark !== null;
+        const sample = observeCurrentGauges && auditEventFor && (!row || eventOnly)
+          ? await currentGauges(client, tenantId, period) : null;
+        // A current snapshot can include committed counters and current gauges.
+        // Never re-date a reconciliation or move a measurement backwards.
+        const observed = sample && (!row || sample.measured_at >= row.measured_at);
+        let record = Object.freeze({
+          tenantId,
+          periodStart: row ? instant(row.period_start) : period.start,
+          periodEnd: row ? instant(row.period_end) : period.end,
+          dataState: observed ? 'partial' : row?.data_state ?? 'unknown',
+          measuredAt: instant(observed ? sample.measured_at : row?.measured_at),
+          reconciledAt: instant(row?.reconciled_at),
+          values: valuesFromRow(observed ? { ...row, ...sample } : row),
+          quotas,
+        });
+        if (readLedger && row?.reconciled_at && row.data_state !== 'complete') {
+          record = await withPendingEvents(client, record, instant(row.event_watermark));
         }
         if (auditEventFor) {
           const audit = await auditRepository.appendWithClient(client, auditEventFor(record), {
