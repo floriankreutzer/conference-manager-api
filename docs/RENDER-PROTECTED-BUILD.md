@@ -4,13 +4,37 @@ Tracking: CO-85, INF-04/05. `render.int.yaml`
 describes both existing protected INT services. The legacy `render.yaml` remains
 a separate CI dependency and must not be synchronized over protected INT.
 
-## Verified dependency deployment — 4 December 2026
+## Session and recovery source selection — 13 December 2026
+
+CO-68 and CO-84 select [frontend 55a447f](https://github.com/floriankreutzer/conference-manager/commit/55a447f7a72a30b0bdee7cc8e026acce54cd9bf5)
+on [API base ffb1cb3](https://github.com/floriankreutzer/conference-manager-api/commit/ffb1cb3a99d32a3438ad2fbf60277148ee564958).
+The [frontend checks](https://github.com/floriankreutzer/conference-manager/actions/runs/49103573394)
+and [API checks](https://github.com/floriankreutzer/conference-manager-api/actions/runs/49103747089)
+qualify the respective Main commits. The exact pair also passed the three Platform
+wire checks and the local PostgreSQL role, metering, usage and Product suites.
+
+Ready sessions retain explicit logout. Business access remains gated. The
+recovery failure view accepts only a validated support reference. Do not retry
+an uncertain execution. Require the separate [INT role procedure](PROTECTED-RUNTIME-ROLE-BOOTSTRAP.md#existing-int-platform-recovery-execution)
+and a disposable target before testing execution. The [metering read](PLATFORM-METERING.md#protected-int-current-month-observation-co-84-qa-09)
+keeps missing counters unknown. Source selection runs no replay, collection,
+observation or recovery and changes no grant, migration or provider setting.
+
+The [12 December configuration](QA-20261212-ROOM-PLAN-INT-CONFIGURATION.md)
+remains the rollback baseline. Its Customer receipt `dep-dcer4jt6e07s73agscdg`
+and Platform receipt `dep-dcer4jt6e07s73agsd40` still identify the existing
+deployment. Keep the [observer selection](../scripts/data/protected-int-runtime-selection.json)
+bound to that deployment until both replacement receipts are verified.
+Rebuild this published source twice, protect the exact release ref and review
+the separate configuration and provider plan before any application.
+
+## Historical dependency deployment — 4 December 2026
 
 The [applied configuration](https://github.com/floriankreutzer/conference-manager-api/blob/7d4cfaae00448ce259b5453e74599ccb14e7d649/render.int.yaml)
 selected API `d190e9b8e2f6f592347b99cf637518b235420a53` and protected frontend
 `102ef9d57cd3fff20ac2805ba71982373740aefe`. The two receipts still reported
 live on 12 December were Customer `dep-dc99m28m7kps73frfj4g` and Platform
-`dep-dc99i2gm7kps73fr09e0`. The [observer selection](../scripts/data/protected-int-runtime-selection.json)
+`dep-dc99i2gm7kps73fr09e0`. The [earlier observer selection](https://github.com/floriankreutzer/conference-manager-api/blob/ef6e45a21592cd20369e87c377548c2aa043ec86/scripts/data/protected-int-runtime-selection.json)
 and [CO-291 release inputs](QA-20261203-DEPENDENCY-INT-CONFIGURATION.md)
 identify the same pair. The earlier configuration file inside the runtime
 commit describes its predecessor. Use the applied configuration to look up
