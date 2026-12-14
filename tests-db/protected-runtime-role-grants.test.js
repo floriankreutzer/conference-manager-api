@@ -34,7 +34,7 @@ function restrictedPool(base,role) {
     try { return await client.query(...args); } finally { client.release(); } } };
 }
 
-test('native operator grants fence both roles and complete signed Customer delegation with no Platform mutation or private key reads',
+test('restricted roles isolate signed Customer delegation, rollback and committed user session recovery',
 async t=>{
   const database=loadDatabaseConfig(process.env,'test');
   if (!database.databaseUrl) throw new Error('DATABASE_URL_REQUIRED_FOR_INTEGRATION_TEST');
@@ -121,23 +121,31 @@ async t=>{
   const service=createSyntheticHandoffService({ scope,browserBinding: binding,passkeyService: owner.auth,authorizationPolicy,
     repository: createPostgresSyntheticHandoffRepository(pool,{ scope,browserBinding: binding,
       platformAuditRepository: owner.auditRepository }) });
-  const start=await customer.start('127.0.0.1');assert.equal(start.status,'started');
-  const selection={ flowId: start.flowId,state: start.state,operatorId: owner.operatorId,
-    generationId: generation.generationId,slot: 'northwind',role: 'employee' };
-  const hash=await owner.scopes.withShared(()=>service.operationHash({ principal: owner.current().principal,intent: selection }));
-  const approved=await owner.executeWithContinuation(hash,proofContext=>service.approve({
-    proofContext,intent: selection,correlationId: randomUUID() }));
-  const callback={ flowId: start.flowId,state: start.state,browserToken: start.browserToken,
-    code: new URL(approved.location).searchParams.get('code') };
-  const confirmation=await customer.callback(callback);
-  const choice=await customer.confirmation({ ...callback,completion: confirmation.completion });
-  const input={ flowId: start.flowId,browserToken: start.browserToken,completion: confirmation.completion,
-    csrfToken: choice.csrfToken,request: { headers: {} },correlationId: randomUUID() };
-  await assert.rejects(customer.complete({ ...input,csrfToken: '0'.repeat(64) }),/DENIED/);
-  const session=await customer.complete(input),request={ headers: { cookie: session.setCookie.split(';')[0] } };
-  assert.deepEqual(session.principal.roles,['employee']);
-  assert.equal((await customer.sessionService.resolvePrincipal(request)).session.id,session.principal.session.id);
-  await assert.rejects(customer.complete(input),/DENIED/);
+  async function delegateEmployee(slot) {
+    const start=await customer.start('127.0.0.1');assert.equal(start.status,'started');
+    const selection={ flowId: start.flowId,state: start.state,operatorId: owner.operatorId,
+      generationId: generation.generationId,slot,role: 'employee' };
+    const hash=await owner.scopes.withShared(()=>service.operationHash({ principal: owner.current().principal,intent: selection }));
+    const approved=await owner.executeWithContinuation(hash,proofContext=>service.approve({
+      proofContext,intent: selection,correlationId: randomUUID() }));
+    const callback={ flowId: start.flowId,state: start.state,browserToken: start.browserToken,
+      code: new URL(approved.location).searchParams.get('code') };
+    const confirmation=await customer.callback(callback);
+    const choice=await customer.confirmation({ ...callback,completion: confirmation.completion });
+    const input={ flowId: start.flowId,browserToken: start.browserToken,completion: confirmation.completion,
+      csrfToken: choice.csrfToken,request: { headers: {} },correlationId: randomUUID() };
+    await assert.rejects(customer.complete({ ...input,csrfToken: '0'.repeat(64) }),/DENIED/);
+    const session=await customer.complete(input),request={ headers: { cookie: session.setCookie.split(';')[0] } };
+    assert.deepEqual(session.principal.roles,['employee']);
+    assert.equal((await customer.sessionService.resolvePrincipal(request)).session.id,session.principal.session.id);
+    await assert.rejects(customer.complete(input),/DENIED/);
+    return { session,request };
+  }
+  // Give the control and the recovery target independent source sessions.
+  const targetEmployee=await delegateEmployee('contoso');
+  await owner.freshSession();
+  const { session,request }=await delegateEmployee('northwind');
+  assert.notEqual(targetEmployee.session.principal.tenantId,session.principal.tenantId);
 
   // Exercise the real scoped grant, column list and database constraints with
   // a fixture row. This is not a recovery invocation or application authorization.
@@ -157,7 +165,17 @@ async t=>{
     'INSERT INTO platform_recovery_contexts (break_glass_grant_id) VALUES (NULL)']) {
     await assert.rejects(platform.query(statement),{ code: '42501' });
   }
-  await exerciseRestrictedRecovery({ pool,platform,restricted,owner,protection,session,audit,authorizationPolicy });
+  const resolveTarget=()=>customer.sessionService.resolvePrincipal(targetEmployee.request);
+  const targetSession=targetEmployee.session;
+  assert.equal((await resolveTarget()).session.id,targetSession.principal.session.id);
+  await exerciseRestrictedRecovery({ pool,platform,restricted,owner,protection,session: targetSession,audit,authorizationPolicy,
+    async afterRollback() {
+      assert.equal((await resolveTarget()).session.id,targetSession.principal.session.id);
+    } });
+  assert.equal(await resolveTarget(),null);
+  assert.equal(await audit.verifyTenantChain(targetSession.principal.tenantId),true);
+  assert.equal(await owner.auditRepository.isReady(),true);
+  // A different Tenant retains access until its own source session is revoked.
   assert.equal((await customer.sessionService.resolvePrincipal(request)).session.id,session.principal.session.id);
   await pool.query('UPDATE platform_sessions SET revoked_at=clock_timestamp() WHERE id=$1',[owner.current().principal.session.id]);
   assert.equal(await customer.sessionService.resolvePrincipal(request),null);
