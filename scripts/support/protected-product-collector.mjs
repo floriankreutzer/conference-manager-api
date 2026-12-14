@@ -18,7 +18,7 @@ import { createPostgresPlatformMeteringRepository, createPostgresPlatformUsageSo
 import { createPlatformAuditService } from '../../src/platform/audit/audit-service.js';
 import { createPlatformAuthorizationPolicy } from '../../src/platform/identity/policy.js';
 import { createPlatformTenantTargetPolicy } from '../../src/platform/identity/tenant-target-policy.js';
-import { createPlatformMeteringService, createPlatformUsageEventSourceAuthority }
+import { createPlatformMeteringService, createPlatformUsageEventSourceAuthority, usageEventFingerprint }
   from '../../src/platform/application/metering-service.js';
 import { DAY_MS } from '../../src/observability/product-delivery-contract.js';
 
@@ -79,17 +79,24 @@ async function platformSource(query, tenantIds, epoch, secret, maximum) {
 // Offline owner only, bound to the existing INT database and immutable security
 // epoch. No runtime grant, public ingestion route, tenant selector or Demo import.
 export function collectProtectedProductReport(input) {
-  return withVerifiedSources(input, false);
+  return withVerifiedSources(input, 'product');
 }
 
 // Separate owner operation. Product collection cannot select this path via input.
 export async function replaySyntheticUsage(input) {
   if (input?.dataProfile !== 'synthetic') refuse();
-  return withVerifiedSources({ ...input, dataProfile: 'synthetic' }, true);
+  return withVerifiedSources({ ...input, dataProfile: 'synthetic' }, 'replay');
+}
+
+// Separate entry point. No input field can switch a comparison into replay.
+export async function inspectSyntheticUsage(input) {
+  if (input?.dataProfile !== 'synthetic') refuse();
+  return withVerifiedSources({ ...input, dataProfile: 'synthetic' }, 'inspect');
 }
 
 async function withVerifiedSources({ pool, leasePool, expectedOfflineRole, securityEpoch, dataProfile,
-  tenantAuditHmacSecret, platformAuditHmacSecret } = {}, replay) {
+  tenantAuditHmacSecret, platformAuditHmacSecret } = {}, operation) {
+  const replay = operation === 'replay';
   if (!pool?.connect || !pool?.query || !leasePool?.connect || !leasePool?.query || pool===leasePool
     || !isInternalUuid(securityEpoch) || !['real','synthetic'].includes(dataProfile)
     || typeof expectedOfflineRole !== 'string' || !/^[a-z][a-z0-9_]{2,62}$/.test(expectedOfflineRole)
@@ -135,24 +142,27 @@ async function withVerifiedSources({ pool, leasePool, expectedOfflineRole, secur
       const ids = tenants.rows.map(row => row.tenant_id);
       const tenant = await tenantSource(query, ids, tenantAuditHmacSecret);
       const platform = await platformSource(query, ids, securityEpoch, platformAuditHmacSecret, MAX_EVENTS - tenant.rawCount);
-      if (replay) {
+      if (replay || operation === 'inspect') {
         const owners = await query(`SELECT pg_get_userbyid(relowner) AS role FROM pg_class
           WHERE oid IN ('public.platform_metering_events'::regclass,'public.platform_metering_periods'::regclass)`);
         if (owners.rows.length !== 2 || owners.rows.some(row => row.role !== expectedOfflineRole)) refuse();
-        const locked = await query(`SELECT r.tenant_id,g.activated_at FROM tenant_runtime_registry r
+        const scope = await query(`SELECT r.tenant_id,g.activated_at FROM tenant_runtime_registry r
           JOIN synthetic_tenant_generations g ON g.id=r.generation_id AND g.environment=r.environment
           JOIN platform_operators o ON o.id=g.operator_id
           WHERE r.environment='int' AND r.mode='synthetic' AND r.tenant_id=ANY($1::uuid[])
             AND g.state='active' AND g.security_epoch=$2 AND o.status='active'
             AND o.security_version=g.operator_security_version
-          ORDER BY r.tenant_id FOR SHARE OF r,g,o`, [ids,securityEpoch]);
-        if (!ids.length || locked.rows.length !== ids.length) refuse();
-        const starts = new Map(locked.rows.map((row,index) => {
+          ORDER BY r.tenant_id ${replay ? 'FOR SHARE OF r,g,o' : ''}`, [ids,securityEpoch]);
+        if (!ids.length || scope.rows.length !== ids.length) refuse();
+        const starts = new Map(scope.rows.map((row,index) => {
           if (row.tenant_id !== ids[index]) refuse();
           return [row.tenant_id, Math.max(binding.rows[0].epoch_started_at.getTime(),
             platform.startedAt.getTime(), tenants.rows[index].created_at.getTime(), row.activated_at.getTime())];
         }));
-        return replayVerifiedUsage({ pool, events: tenant.events, starts, now, deadline,
+        for (const start of starts.values()) if (!Number.isSafeInteger(start) || start > now.getTime()) refuse();
+        const candidates = eligibleUsage(tenant.events, starts, now);
+        if (!replay) return compareUsage(query, candidates, now);
+        return replayVerifiedUsage({ pool, candidates, now, deadline,
           securityEpoch, segmentId: platform.segmentId, platformAuditHmacSecret });
       }
       const revisions = await query(`SELECT tenant_id,request_id,request_version,operation,captured_at,
@@ -220,22 +230,62 @@ function producer(event, recorder) {
   return null;
 }
 
-async function replayVerifiedUsage({ pool, events, starts, now, deadline,
+function eligibleUsage(events, starts, now) {
+  const month = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const candidates = [];
+  for (const event of events) {
+    const start = starts.get(event.tenantId);
+    const occurred = Date.parse(event.occurredAt);
+    if (!Number.isSafeInteger(start) || !Number.isFinite(occurred)) refuse();
+    if (occurred < Math.max(start, month) || occurred >= now.getTime()) continue;
+    candidates.push(event);
+  }
+  return candidates;
+}
+
+function sourceInput(event) {
+  return { tenantId: event.tenantId, occurredAt: event.occurredAt, sourceEventId: eventId(event) };
+}
+
+async function compareUsage(query, candidates, now) {
+  // Reuse the fixed event bindings without constructing a writer or calling a mutation.
+  const projection = createPlatformUsageEventSourceAuthority().bindRecorder({
+    recordUsageEvent: input => ({ ...usageEventFingerprint(input), tenantId: input.tenantId,
+      eventType: input.eventType, occurredAt: input.occurredAt }),
+  });
+  const expected = [];
+  for (const event of candidates) {
+    const project = producer(event, projection);
+    if (project) expected.push(project(sourceInput(event)));
+  }
+  // Match keys across all months, just like replay. A moved occurrence is a
+  // conflict, never an apparent gap. No Tenant or event identity leaves SQL.
+  const result = await query(`
+    SELECT count(*) FILTER (WHERE e.source_event_key IS NULL)::int AS missing,
+      count(*) FILTER (WHERE e.payload_digest = s.digest AND e.event_type = s.kind
+        AND e.dimension = s.dimension AND e.occurred_at = s.occurred AND e.units = 1)::int AS matched
+    FROM unnest($1::uuid[], $2::char(64)[], $3::char(64)[], $4::text[], $5::text[], $6::timestamptz[])
+      AS s(tenant_id, source_key, digest, kind, dimension, occurred)
+    LEFT JOIN platform_metering_events e ON e.tenant_id = s.tenant_id AND e.source_event_key = s.source_key`,
+  ['tenantId', 'sourceEventKey', 'payloadDigest', 'eventType', 'dimension', 'occurredAt']
+    .map(key => expected.map(item => item[key])));
+  const { matched, missing } = result.rows[0];
+  if (result.rows.length !== 1 || ![matched, missing].every(n => Number.isSafeInteger(n) && n >= 0)
+    || matched + missing > expected.length) refuse();
+  return Object.freeze({ observedAt: now.toISOString(), matched, missing, conflicts: expected.length - matched - missing });
+}
+
+async function replayVerifiedUsage({ pool, candidates, now, deadline,
   securityEpoch, segmentId, platformAuditHmacSecret }) {
   const recorder = recorderFor(pool, createPostgresPlatformAuditRepository(pool, {
     hmacSecret: platformAuditHmacSecret, segment: { id: segmentId, environment: 'int', deploymentEpoch: securityEpoch },
   }), now);
-  const month = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
   let recorded = 0, duplicates = 0;
-  for (const event of events) {
-    const start = starts.get(event.tenantId);
-    if (!Number.isSafeInteger(start) || start > now.getTime()) throw new Error('USAGE_SCOPE_INVALID');
-    const occurred = Date.parse(event.occurredAt);
-    if (occurred < Math.max(start, month) || occurred >= now.getTime()) continue;
+  for (const event of candidates) {
     const record = producer(event, recorder);
     if (!record) continue;
     if (performance.now() >= deadline) throw new Error('USAGE_TIMEOUT');
-    const receipt = await record({ tenantId: event.tenantId, occurredAt: event.occurredAt, sourceEventId: eventId(event) });
+    const receipt = await record(sourceInput(event));
     if (receipt.status === 'recorded') recorded++;
     else duplicates++;
   }

@@ -194,3 +194,24 @@ grant runtime ledger access, update quotas, manufacture a reconciliation,
 replace the private Product report or establish Pilot coverage. A period with
 recorded counters still needs an authorized gauge reconciliation. Qualify the
 source window and approved integration coverage before any wider rollout.
+
+### Read-only comparison before any synthetic replay
+
+For a separately authorized inspection, use the same offline owner binding,
+profile, keys and epoch with `PROTECTED_USAGE_OPERATION=inspect-current-synthetic-month`
+and `node scripts/check-int-synthetic-usage.mjs` without arguments. The command
+cannot replay. It uses the shared epoch lease and a READ ONLY REPEATABLE READ
+snapshot. The verified source, activation boundary, UTC month, event identities
+and payload digests are the same as for the writer. It compares eligible sources
+by Tenant and immutable source key across all ledger periods, so a different
+occurrence or payload is a conflict even when it was recorded in another month.
+
+The private summary contains only the database observation time and counts of
+matched, missing and conflicting source entries. Exit 0 means at least one source
+entry and all eligible entries matched. Exit 2 means no eligible events, a gap
+or a conflict. Exit 1 refuses the inspection without disclosing input. Investigate
+conflicts before any further operation. No result authorizes a write or is a
+reservation against concurrent changes. The check is directional. It does not
+classify unrelated ledger rows, prove complete producers, publish usage values,
+change quotas or perform an audited reconciliation. Never treat an empty
+comparison as measured zero usage.
