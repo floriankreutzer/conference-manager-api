@@ -12,8 +12,50 @@ import { createPostgresAuditRepository } from '../src/persistence/postgres/audit
 import { createPostgresSyntheticGenerationRepository } from '../src/persistence/postgres/platform-synthetic-generation-repository.js';
 import { createSyntheticGenerationService } from '../src/platform/application/synthetic-generation-service.js';
 import { createPlatformAuthorizationPolicy } from '../src/platform/identity/policy.js';
+import { createPlatformTenantTargetPolicy } from '../src/platform/identity/tenant-target-policy.js';
+import { createPlatformAuditService } from '../src/platform/audit/audit-service.js';
+import { createPlatformRuntimeStatusService } from '../src/platform/application/runtime-status-service.js';
+import { createPostgresPlatformOperatorRepository } from '../src/persistence/postgres/platform-operator-repository.js';
+import { createPostgresPlatformRuntimeStatusRepository } from '../src/persistence/postgres/platform-runtime-status-repository.js';
 import { withProtectedRuntimeSharedGate } from '../src/persistence/postgres/protected-runtime-gate.js';
 import { SYNTHETIC_GENERATION_COOLDOWN_MS } from '../src/domain/synthetic-generation-lifecycle.js';
+
+async function checkObservationWindow({ pool, actor, scope, tenants, observedAt, plan }) {
+  const { auditRepository }=actor;
+  const authorizationPolicy=createPlatformAuthorizationPolicy();
+  const tenantTargetPolicy=createPlatformTenantTargetPolicy({
+    operatorRepository: createPostgresPlatformOperatorRepository(pool,{ auditRepository,protectedRuntime: scope }),
+  });
+  const operatorContext=actor.current().principal;
+  const repository=createPostgresPlatformRuntimeStatusRepository(pool,{ auditRepository });
+  const auditService=createPlatformAuditService({ repository: auditRepository,authorizationPolicy,tenantTargetPolicy });
+  const versions=async()=> (await pool.query(
+    'SELECT id,revision,observed_at FROM platform_runtime_deployments ORDER BY id')).rows;
+  const original=await versions();
+  // Only the projection clock advances. The collector, authorization,
+  // persistence, audit and session clocks retain their real times.
+  for (const [age,state] of [[300000,'fresh'],[300001,'stale']]) {
+    const service=createPlatformRuntimeStatusService({ repository,authorizationPolicy,tenantTargetPolicy,auditService,
+      clock: ()=>Date.parse(observedAt)+age });
+    const { deployments }=await service.listApprovedDeployments({ operatorContext,schemaVersion: 2 });
+    assert.deepEqual(deployments.map(row=>row.serviceInstance.surface).sort(),['customer','platform']);
+    const verify=(row,surface)=>{
+      assert.equal(row.deployment.reference,`render:${plan[surface].deploymentReference}`);
+      assert.deepEqual(row.freshness,{ state,observedAt,maxAgeSeconds: 300 });
+      assert.equal(row.overallState,state==='fresh' ? 'unknown' : 'stale');
+      assert.ok(row.reasonCodes.includes('optional_dependencies_unknown'));
+      assert.equal(row.reasonCodes.includes('runtime_observation_stale'),state==='stale');
+    };
+    for (const row of deployments) verify(row,row.serviceInstance.surface);
+    for (const { tenantId } of tenants) {
+      const selected=await service.getServingDeploymentForTenant({ operatorContext,tenantId });
+      assert.equal(selected.tenantId,tenantId);
+      assert.equal(selected.correlationState,'mapped');
+      verify(selected.runtime,'customer');
+    }
+    assert.deepEqual(await versions(),original);
+  }
+}
 
 test('native observer preserves data across authoritative routing, rollback, duplicate, reset and epoch fencing', async t => {
   const config = { mode: 'test', ...loadDatabaseConfig(process.env, 'test'), databasePoolMax: 2 };
@@ -124,6 +166,7 @@ test('native observer preserves data across authoritative routing, rollback, dup
     fetchImpl: f.fetchImpl, clock: () => Date.now() - 121000 });
   await assert.rejects(() => reconcileProtectedRuntimeObservation(pool, expired, { expectedOfflineRole: role }));
 
+  await checkObservationWindow({ pool,actor,scope,tenants: first.tenants,observedAt: result.observedAt,plan: f.plan });
   // Respect the real generation cooldown before issuing a new reset intent.
   // No database clock, generation timestamp or security expiry is rewritten.
   await new Promise(resolve => setTimeout(resolve, SYNTHETIC_GENERATION_COOLDOWN_MS + 100));

@@ -39,8 +39,10 @@ test('CO-84 signed synthetic usage excludes failures, foreign generations, real 
   await pool.query("INSERT INTO tenant_runtime_registry(environment,tenant_id,mode) VALUES('int',$1,'real')",[real]);
   await pool.query(`INSERT INTO tenant_runtime_registry(environment,tenant_id,mode,generation_id,operator_id,slot)
     VALUES('int',$1,'synthetic',$2,$3,'northwind')`,[tenant,generation,operator]);
+  const companion = new Map();
   for (const slot of ['contoso','fabrikam']) {
     const id = randomUUID();
+    companion.set(slot,id);
     await pool.query("INSERT INTO tenants(id,display_name,status) VALUES($1,'Usage companion','onboarding')",[id]);
     await pool.query(`INSERT INTO tenant_runtime_registry(environment,tenant_id,mode,generation_id,operator_id,slot)
       VALUES('int',$1,'synthetic',$2,$3,$4)`,[id,generation,operator,slot]);
@@ -105,10 +107,34 @@ test('CO-84 signed synthetic usage excludes failures, foreign generations, real 
   assert.deepEqual(observed.values, { active_users: 1, active_rooms: 0, requests_created: 1,
     bookings_confirmed: 1, integration_operations: 1 });
   assert.deepEqual(await current.readPeriod(read), stored);
+  // A resubmission contributes to Product throughput but never creates a
+  // second request in the usage ledger. A different Tenant can reuse the same
+  // request ID without inheriting either confirmation or integration facts.
+  const second=companion.get('contoso');
+  await pool.query("INSERT INTO users(tenant_id,id,display_name) VALUES($1,$2,'Owner')",[second,owner]);
+  const submitted={ ...created,tenantId: second,occurredAt: await now(),correlationId: randomUUID() };
+  await tenantAudit.append(submitted);
+  await tenantAudit.append({ ...submitted,action: 'request.transition',correlationId: randomUUID(),
+    previousState: { status: 'Change Requested',requestVersion: 2 },
+    newState: { status: 'Submitted',schemaVersion: 2,requestVersion: 3 },
+    metadata: { operation: 'request_resubmit',transition: 'resubmit' } });
+  const report=await collectProtectedProductReport(input);
+  assert.equal(report.product.find(row=>row.id==='request_submitted').value,3);
+  assert.equal(await count(),3);
+  assert.deepEqual(await replaySyntheticUsage(input),{ recorded: 1,duplicates: 3 });
+  assert.deepEqual(await replaySyntheticUsage(input),{ recorded: 0,duplicates: 4 });
+  const projected=await current.readPeriod({ tenantId: second,periodStart });
+  assert.equal(projected.dataState,'partial');
+  assert.equal(projected.reconciledAt,null);
+  assert.deepEqual(projected.values,{ active_users: null,active_rooms: null,requests_created: 1,
+    bookings_confirmed: null,integration_operations: null });
+  assert.deepEqual(await current.readPeriod(read),stored);
+  assert.equal((await pool.query('SELECT 1 FROM platform_metering_periods WHERE tenant_id=ANY($1::uuid[])',
+    [[real,companion.get('fabrikam')]])).rowCount,0);
   await pool.query(`UPDATE tenants SET status='archived' WHERE id IN
     (SELECT tenant_id FROM tenant_runtime_registry WHERE generation_id=$1)`,[generation]);
   await pool.query(`UPDATE synthetic_tenant_generations SET state='archived',archived_at=clock_timestamp(),revision=revision+1
     WHERE id=$1`,[generation]);
   await assert.rejects(replaySyntheticUsage(input),/PROTECTED_PRODUCT_COLLECTION_REFUSED/);
-  assert.equal(await count(),3);
+  assert.equal(await count(),4);
 });
