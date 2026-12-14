@@ -736,6 +736,17 @@ on error. No association, incomplete gates or unsupported data never promote.
 An empty candidate/recovery queue means no work was selected, not that delivery
 or Product Acceptance is complete.
 
+A sweep-wide failure emits only `JIRA_READINESS_SWEEP_UNVERIFIED` and a fixed
+`failurePhase`. The stage can be `configuration`, `database_connect` (pool setup),
+`database_identity` (including the first query), `discovery`, `selection`,
+`batch_validation` or `processing`. The overall time limit reports `deadline`.
+An isolated shutdown failure reports `pool_cleanup` and preserves any earlier
+failure phase. An asynchronous pool error takes precedence as `database_pool`.
+These reports omit issue keys, receipts, exception text and transition flags.
+Use the phase to locate the failed step. It cannot establish the root cause or
+authorize a retry of an uncertain write. Older reports without a phase remain
+unclassified.
+
 Each unverified issue receipt includes a fixed `failurePhase`: `register` or
 `promotion` identifies the stage reached by the shared trusted composition;
 `reconciliation` means it failed before a stage was observed; `receipt` identifies
