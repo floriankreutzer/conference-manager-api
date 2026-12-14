@@ -15,7 +15,7 @@ const env = { GITHUB_REPOSITORY: 'floriankreutzer/conference-manager-api', GITHU
 const identity = { role_name: 'cm_jira_register_writer', database_name: 'conference_manager_demo_shared',
   rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolbypassrls: false, inherits_role: false };
 const receipt = { result: 'JIRA_READINESS_GATES_BLOCKED', transitionSubmitted: false, transitionConfirmed: false, atTarget: false };
-const failed = { result: 'JIRA_READINESS_SWEEP_UNVERIFIED' };
+const failed = failurePhase => ({ result: 'JIRA_READINESS_SWEEP_UNVERIFIED', failurePhase });
 const registered = { result: 'JIRA_REGISTER_UNCHANGED', readinessAuthorized: false };
 const observation = { phase: 'history', outcome: 'unverified', requests: 2, entries: 1, elapsedMs: 15000 };
 function harness() {
@@ -37,7 +37,7 @@ test('actual schedule or manual sweep context requires both independent activati
     const h = harness();
     assert.equal(await runJiraReadinessSweep({ ...h.options, env: { ...env, ...change },
       poolFactory: () => assert.fail('must not connect') }), 1);
-    assert.deepEqual(h.output, [failed]);
+    assert.deepEqual(h.output, [failed('configuration')]);
   }
 });
 test('queue recovery obligations absent from the candidate query still use the normal trusted composition', async () => {
@@ -151,12 +151,28 @@ test('bounded history failure reaches the sweep through the shared composition w
   assert.ok(provider.calls.every(call => call.init.method === 'GET'));
   assert.equal(f.posts, 0); assert.equal(h.closed(), true);
 });
+test('database setup failures expose only the local sweep phase and never discover candidates', async () => {
+  for (const phase of ['database_connect', 'database_identity']) {
+    const h = harness();
+    let discoveries = 0;
+    h.pool.query = async () => ({ rows: [{ ...identity, rolsuper: true }] });
+    assert.equal(await runJiraReadinessSweep({ ...h.options, poolFactory: () => {
+      if (phase === 'database_connect') throw new Error('private connection payload');
+      return h.pool;
+    }, discover: async () => { discoveries++; return []; } }), 1);
+    assert.deepEqual(h.output, [failed(phase)]);
+    assert.equal(discoveries, 0);
+    assert.equal(h.closed(), phase === 'database_identity');
+  }
+});
 test('discovery or queue uncertainty prevents processing instead of treating partial data as complete', async () => {
   for (const stage of ['discover', 'select']) {
     const h = harness();
-    assert.equal(await runJiraReadinessSweep({ ...h.options, [stage]: async () => { throw new Error('private SQL'); },
-      execute: () => assert.fail('must not process') }), 1);
-    assert.deepEqual(h.output, [failed]); assert.equal(h.closed(), true);
+    assert.equal(await runJiraReadinessSweep({ ...h.options,
+      [stage]: async () => { throw new Error('private SQL'); } }), 1);
+    assert.deepEqual(h.calls, []);
+    assert.deepEqual(h.output, [failed(stage === 'discover' ? 'discovery' : 'selection')]);
+    assert.equal(h.closed(), true);
   }
 });
 test('malformed or oversized queues and unknown execution receipts fail closed', async () => {
@@ -164,9 +180,9 @@ test('malformed or oversized queues and unknown execution receipts fail closed',
     { issueKeys: Array.from({ length: 6 }, (_, i) => `CO-${i + 1}`), queueSize: 6 },
     { issueKeys: ['CO-1'], queueSize: 0 }]) {
     const h = harness();
-    assert.equal(await runJiraReadinessSweep({ ...h.options, select: async () => batch,
-      execute: () => assert.fail('must not process') }), 1);
-    assert.deepEqual(h.output, [failed]);
+    assert.equal(await runJiraReadinessSweep({ ...h.options, select: async () => batch }), 1);
+    assert.deepEqual(h.calls, []);
+    assert.deepEqual(h.output, [failed('batch_validation')]);
   }
   const h = harness();
   assert.equal(await runJiraReadinessSweep({ ...h.options, execute: async () => ({ ...receipt, result: 'unsafe text' }) }), 1);
@@ -180,8 +196,39 @@ test('connection loss during execution or cleanup cannot report completion or be
     assert.equal(await runJiraReadinessSweep({ ...h.options, execute: async () => {
       count++; if (!cleanup) h.lost(); return receipt;
     } }), 1);
-    assert.equal(count, cleanup ? 2 : 1); assert.deepEqual(h.output, [failed]);
+    assert.equal(count, cleanup ? 2 : 1); assert.deepEqual(h.output, [failed('database_pool')]);
   }
+});
+test('cleanup failure discards apparent success and partial results without inferring any write outcome', async () => {
+  for (const partial of [false, true]) {
+    const h = harness();
+    h.pool.end = async () => { throw new Error('private shutdown payload'); };
+    assert.equal(await runJiraReadinessSweep({ ...h.options, execute: async ({ issueKey }) => {
+      if (partial && issueKey === 'CO-2') throw new Error('private provider response');
+      return { result: 'JIRA_READINESS_TRANSITION_CONFIRMED', transitionSubmitted: true,
+        transitionConfirmed: true, atTarget: true };
+    } }), 1);
+    assert.deepEqual(h.output, [failed('pool_cleanup')]);
+  }
+});
+test('deadline during processing suppresses receipts and prevents any second issue', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  assert.equal(await runJiraReadinessSweep({ ...h.options, execute: async ({ issueKey }) => {
+    h.calls.push(issueKey);
+    t.mock.timers.tick(720000);
+    return receipt;
+  } }), 1);
+  assert.deepEqual(h.calls, ['CO-1']);
+  assert.equal(h.closed(), true);
+  assert.deepEqual(h.output, [failed('deadline')]);
+});
+test('a later cleanup error preserves an earlier sweep failure without leaking either exception', async () => {
+  const h = harness();
+  h.pool.end = async () => { throw new Error('private cleanup'); };
+  assert.equal(await runJiraReadinessSweep({ ...h.options,
+    discover: async () => { throw new Error('private discovery'); } }), 1);
+  assert.deepEqual(h.output, [failed('discovery')]);
 });
 test('automatic workflow has a protected hourly main-only entry and gates all privileged steps before secret injection', async () => {
   const workflow = await readFile(new URL('../.github/workflows/jira-readiness-sweep.yml', import.meta.url), 'utf8');

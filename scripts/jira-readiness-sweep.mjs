@@ -23,20 +23,29 @@ export async function runJiraReadinessSweep({ env = process.env, write = console
   select = selectJiraReadinessBatch, execute = reconcileJiraReadinessIssue } = {}) {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 720000);
   let pool; let failed = false; let connectionLost = false; let report;
+  let sweepPhase = 'configuration';
+  let unverifiedPhase;
   const active = () => { if (connectionLost || controller.signal.aborted) throw failure(); };
   try {
-    const config = loadJiraSweepConfig(env); pool = poolFactory(config.database);
+    const config = loadJiraSweepConfig(env);
+    sweepPhase = 'database_connect';
+    pool = poolFactory(config.database);
     pool.on('error', () => { failed = true; connectionLost = true; controller.abort(); });
+    sweepPhase = 'database_identity';
     await assertJiraWriterIdentity(pool); active();
     const integration = { ...config.integration, pool, deferConfirmation: false, fetchImpl: (url, request) => {
       active(); return fetchImpl(url, { ...request, signal: AbortSignal.any([controller.signal, request.signal]) });
     } };
+    sweepPhase = 'discovery';
     const candidates = await discover(integration); active();
+    sweepPhase = 'selection';
     const batch = await select({ pool, cloudId: integration.cloudId, candidates }); active();
+    sweepPhase = 'batch_validation';
     if (!Array.isArray(batch?.issueKeys) || batch.issueKeys.length > 5
       || batch.issueKeys.some(value => typeof value !== 'string' || !/^CO-[1-9][0-9]{0,8}$/.test(value))
       || new Set(batch.issueKeys).size !== batch.issueKeys.length
       || !Number.isSafeInteger(batch.queueSize) || batch.queueSize < batch.issueKeys.length || batch.queueSize > 1000) throw failure();
+    sweepPhase = 'processing';
     const receipts = [];
     for (const issueKey of batch.issueKeys) {
       active();
@@ -71,11 +80,16 @@ export async function runJiraReadinessSweep({ env = process.env, write = console
     }
     report = { result: failed ? 'JIRA_READINESS_SWEEP_PARTIAL' : 'JIRA_READINESS_SWEEP_COMPLETED',
       queueSize: batch.queueSize, selected: batch.issueKeys.length, receipts };
-  } catch { failed = true; report = { result: 'JIRA_READINESS_SWEEP_UNVERIFIED' }; }
-  finally {
+  } catch {
+    unverifiedPhase = controller.signal.aborted ? 'deadline' : sweepPhase;
+  } finally {
     controller.abort(); clearTimeout(timer);
-    try { await pool?.end(); } catch { failed = true; report = { result: 'JIRA_READINESS_SWEEP_UNVERIFIED' }; }
-    if (connectionLost) report = { result: 'JIRA_READINESS_SWEEP_UNVERIFIED' };
+    try { await pool?.end(); } catch { unverifiedPhase ??= 'pool_cleanup'; }
+    if (connectionLost) unverifiedPhase = 'database_pool';
+  }
+  if (unverifiedPhase) {
+    failed = true;
+    report = { result: 'JIRA_READINESS_SWEEP_UNVERIFIED', failurePhase: unverifiedPhase };
   }
   try { write(JSON.stringify(report)); } catch { return 1; }
   return failed ? 1 : 0;
