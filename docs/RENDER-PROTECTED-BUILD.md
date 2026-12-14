@@ -4,7 +4,34 @@ Tracking: CO-85, INF-04/05. `render.int.yaml`
 describes both existing protected INT services. The legacy `render.yaml` remains
 a separate CI dependency and must not be synchronized over protected INT.
 
-## Session and recovery source selection — 13 December 2026
+## Runtime observation expiry source selection — 14 December 2026
+
+CO-84 selects [frontend 6cd2f7f](https://github.com/floriankreutzer/conference-manager/commit/6cd2f7f8e24acefe09f19278361c83b1c5e5f06d)
+on [API base ec72418](https://github.com/floriankreutzer/conference-manager-api/commit/ec7241890ebdeeb34fcd575fa93f63288c184499).
+The [frontend checks](https://github.com/floriankreutzer/conference-manager/actions/runs/49283288521)
+and [API checks](https://github.com/floriankreutzer/conference-manager-api/actions/runs/49275618889)
+cover those Main commits. The Platform runtime display ages the original
+observation in place through navigation and tab resume. At the inclusive age
+limit it stays fresh. A millisecond later the label becomes stale. Explicit
+failures, deployment mismatches, the observation timestamp and focus are
+preserved. The display makes no background request.
+
+The [13 December configuration](QA-20261213-RECOVERY-INT-CONFIGURATION.md)
+is the deployed baseline for this selection. The protected Gitlink changes
+independently of the legacy Demo and CI refs. Keep the existing observer
+selection and deployment receipts until both replacement services are verified.
+No migration, recovery execution, role update, usage replay, collection or
+schedule change is part of source selection.
+
+Before activation qualify the published source and Main separately, reproduce
+both sealed artifacts twice, protect the release branch and review the paired
+configuration and provider plan. For an authorized observation, establish the
+operator session before collection. Check the original timestamps on both
+services and all three Customer mappings while fresh, leave the view open
+through expiry, then reload and compare the timestamps. A single observation
+does not establish continuous monitoring.
+
+## Historical session and recovery source selection — 13 December 2026
 
 CO-68 and CO-84 select [frontend 55a447f](https://github.com/floriankreutzer/conference-manager/commit/55a447f7a72a30b0bdee7cc8e026acce54cd9bf5)
 on [API base ffb1cb3](https://github.com/floriankreutzer/conference-manager-api/commit/ffb1cb3a99d32a3438ad2fbf60277148ee564958).
@@ -22,8 +49,8 @@ observation or recovery and changes no grant, migration or provider setting.
 
 The [12 December configuration](QA-20261212-ROOM-PLAN-INT-CONFIGURATION.md)
 remains the rollback baseline. Its Customer receipt `dep-dcer4jt6e07s73agscdg`
-and Platform receipt `dep-dcer4jt6e07s73agsd40` still identify the existing
-deployment. Keep the [observer selection](../scripts/data/protected-int-runtime-selection.json)
+and Platform receipt `dep-dcer4jt6e07s73agsd40` identified the deployment at source selection.
+Keep the [observer selection](../scripts/data/protected-int-runtime-selection.json)
 bound to that deployment until both replacement receipts are verified.
 Rebuild this published source twice, protect the exact release ref and review
 the separate configuration and provider plan before any application.
