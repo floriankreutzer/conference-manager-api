@@ -1,22 +1,22 @@
 {
   "environment": "int",
-  "deployedSourceCommit": "5e4f80cd7712c5010bc755d14b97f68ec27805ab",
-  "frontendCommit": "55a447f7a72a30b0bdee7cc8e026acce54cd9bf5",
+  "deployedSourceCommit": "2ba58f513f32b726eb06802958849762dd90e0b5",
+  "frontendCommit": "6cd2f7f8e24acefe09f19278361c83b1c5e5f06d",
   "serviceVersion": "cm-int-20261021",
   "customer": {
-    "deploymentReference": "dep-dcffs40473hc73ahniu0",
-    "deployedAt": "2026-12-13T20:21:35.431Z",
-    "frontendSha256": "4c7d8b29acc18a06a4339941192c36bb891c3884b45a0e9e6e4a7784f6fd846b"
+    "deploymentReference": "dep-dcg0o3mgekts73em6b70",
+    "deployedAt": "2026-12-14T15:33:17.929Z",
+    "frontendSha256": "b157e2901ebc5bba319f466f0da0efd674b3f366d651e13e9b88626f81503576"
   },
   "platform": {
-    "deploymentReference": "dep-dcffs40473hc73ahnj00",
-    "deployedAt": "2026-12-13T20:21:36.583Z",
-    "frontendSha256": "9e8d041835604801bb4b7b3ca2f51f6bd73595ecbf25a4944c59a5a39901b7ce"
+    "deploymentReference": "dep-dcg0o3mgekts73em6b8g",
+    "deployedAt": "2026-12-14T15:33:22.481Z",
+    "frontendSha256": "35e01a593cae1c3a3e8db95a9afc069d8ce468b79851984fbe1962971b512fa7"
   },
   "evidence": {
     "release": "jira:CO-84",
-    "change": "github:conference-manager-api/pull/471",
-    "rollback": "git:conference-manager-api/b302f5291b203410c78edfc91b71be3446382f73",
-    "runbook": "git:conference-manager-api/dc0122aef456e76b3905faaef1730dab1da10d2a/docs/QA-20261213-RECOVERY-INT-CONFIGURATION.md"
+    "change": "github:conference-manager-api/pull/476",
+    "rollback": "git:conference-manager-api/5e4f80cd7712c5010bc755d14b97f68ec27805ab",
+    "runbook": "git:conference-manager-api/28b88dc0defe223cf9b0ce55dec512159bb6fce4/docs/QA-20261214-RUNTIME-EXPIRY-INT-CONFIGURATION.md"
   }
 }
