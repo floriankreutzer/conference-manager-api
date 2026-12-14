@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
 # Existing protected INT resources; adopt only in the current paused Blueprint.
-# CO-84 and CO-68 session and recovery candidate. Deployment requires separate evidence.
-# See docs/QA-20261213-RECOVERY-INT-CONFIGURATION.md before any synchronization.
+# CO-84 runtime observation expiry candidate. Deployment requires separate evidence.
+# See docs/QA-20261214-RUNTIME-EXPIRY-INT-CONFIGURATION.md before any synchronization.
 previews:
   generation: off
 # Preserve ownership of the legacy group without injecting DEMO_* into INT.
@@ -17,12 +17,12 @@ services:
     region: frankfurt
     numInstances: 1
     repo: https://github.com/floriankreutzer/conference-manager-api
-    branch: release/int-20261213-5e4f80c
+    branch: release/int-20261214-2ba58f5
     autoDeployTrigger: off
     previews:
       generation: off
     buildCommand: >-
-      test "$(git rev-parse HEAD)" = "5e4f80cd7712c5010bc755d14b97f68ec27805ab" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
+      test "$(git rev-parse HEAD)" = "2ba58f513f32b726eb06802958849762dd90e0b5" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
     startCommand: npm run start:protected:customer
     healthCheckPath: /api/v1/health/ready
     envVars:
@@ -33,9 +33,9 @@ services:
       - key: PROTECTED_ENVIRONMENT
         value: "int"
       - key: PROTECTED_API_COMMIT
-        value: "5e4f80cd7712c5010bc755d14b97f68ec27805ab"
+        value: "2ba58f513f32b726eb06802958849762dd90e0b5"
       - key: PROTECTED_FRONTEND_COMMIT
-        value: "55a447f7a72a30b0bdee7cc8e026acce54cd9bf5"
+        value: "6cd2f7f8e24acefe09f19278361c83b1c5e5f06d"
       - key: PROTECTED_CUSTOMER_ORIGIN
         value: "https://conference-manager-demo.onrender.com"
       - key: PROTECTED_PLATFORM_ORIGIN
@@ -70,7 +70,7 @@ services:
       - key: PROTECTED_SERVICE_VERSION
         value: "cm-int-20261021"
       - key: PROTECTED_HOSTED_FRONTEND_SHA256
-        value: "4c7d8b29acc18a06a4339941192c36bb891c3884b45a0e9e6e4a7784f6fd846b"
+        value: "b157e2901ebc5bba319f466f0da0efd674b3f366d651e13e9b88626f81503576"
       - key: PROTECTED_DATABASE_POOL_MAX
         sync: false
       - key: PROTECTED_LEASE_POOL_MAX
@@ -106,12 +106,12 @@ services:
     region: frankfurt
     numInstances: 1
     repo: https://github.com/floriankreutzer/conference-manager-api
-    branch: release/int-20261213-5e4f80c
+    branch: release/int-20261214-2ba58f5
     autoDeployTrigger: off
     previews:
       generation: off
     buildCommand: >-
-      test "$(git rev-parse HEAD)" = "5e4f80cd7712c5010bc755d14b97f68ec27805ab" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
+      test "$(git rev-parse HEAD)" = "2ba58f513f32b726eb06802958849762dd90e0b5" && PROTECTED_PRESENTATION_MICROSOFT_ENABLED=true PROTECTED_PRESENTATION_INVITATIONS_ENABLED=true node scripts/render-build-protected.mjs
     startCommand: npm run start:protected:platform
     healthCheckPath: /api/v1/platform/health/ready
     envVars:
@@ -122,9 +122,9 @@ services:
       - key: PROTECTED_ENVIRONMENT
         value: "int"
       - key: PROTECTED_API_COMMIT
-        value: "5e4f80cd7712c5010bc755d14b97f68ec27805ab"
+        value: "2ba58f513f32b726eb06802958849762dd90e0b5"
       - key: PROTECTED_FRONTEND_COMMIT
-        value: "55a447f7a72a30b0bdee7cc8e026acce54cd9bf5"
+        value: "6cd2f7f8e24acefe09f19278361c83b1c5e5f06d"
       - key: PROTECTED_CUSTOMER_ORIGIN
         value: "https://conference-manager-demo.onrender.com"
       - key: PROTECTED_PLATFORM_ORIGIN
@@ -159,7 +159,7 @@ services:
       - key: PROTECTED_SERVICE_VERSION
         value: "cm-int-20261021"
       - key: PROTECTED_HOSTED_FRONTEND_SHA256
-        value: "9e8d041835604801bb4b7b3ca2f51f6bd73595ecbf25a4944c59a5a39901b7ce"
+        value: "35e01a593cae1c3a3e8db95a9afc069d8ce468b79851984fbe1962971b512fa7"
       - key: PROTECTED_DATABASE_POOL_MAX
         sync: false
       - key: PROTECTED_LEASE_POOL_MAX
