@@ -155,6 +155,14 @@ receives the validated period batch and one server-derived reconciliation time, 
 sorted order, rejects any stale watermark before writing, and applies the batch plus one
 `platform.recovery.executed` audit event atomically. Partial success is never reported.
 
+The application checks the server clock immediately after each source read.
+PostgreSQL may have observed a value after the read began. Each sample must
+already be valid when that read returns. A later period cannot make a future
+sample valid, and a regressing server clock aborts the whole batch. The last
+completed read supplies the shared reconciliation time without changing any
+source measurement. The [synthetic comparison](PROTECTED-PLATFORM-INSIGHTS.md)
+neither sets this clock nor invokes reconciliation.
+
 Reconciliation is idempotent for the same authoritative source watermark. `event_watermark` and
 `reconciled_at` cannot be cleared or decreased. Every changed period first copies its complete prior
 revision into the append-only `platform_metering_period_revisions` table. Events, period revisions,

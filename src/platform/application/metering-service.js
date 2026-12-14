@@ -466,6 +466,23 @@ function eventPayloadDigest({ eventType, dimension, occurredAt }) {
     .digest('hex');
 }
 
+// Shared by the authorized recorder and the offline read-only comparison.
+// This pure projection has no recording authority.
+export function usageEventFingerprint({ tenantId, sourceEventId, eventType, occurredAt }) {
+  requireTenantId(tenantId);
+  if (!isInternalUuid(sourceEventId)) invalid('PLATFORM_METERING_SOURCE_EVENT_ID_INVALID');
+  if (typeof eventType !== 'string' || !Object.hasOwn(EVENT_DIMENSION, eventType)) {
+    invalid('PLATFORM_METERING_EVENT_TYPE_INVALID');
+  }
+  requireCanonicalInstant(occurredAt, 'PLATFORM_METERING_EVENT_TIME_INVALID');
+  const dimension = EVENT_DIMENSION[eventType];
+  return Object.freeze({
+    sourceEventKey: sourceEventKey(tenantId, sourceEventId),
+    payloadDigest: eventPayloadDigest({ eventType, dimension, occurredAt }),
+    dimension,
+  });
+}
+
 function validateRuntime({
   repository,
   usageSource,
@@ -558,14 +575,20 @@ export function createPlatformMeteringService({
       tenantId,
       permission: PLATFORM_PERMISSION.RECOVERY_EXECUTE,
     });
-    const at = clockInstant(clock);
+    let at = clockInstant(clock);
     const snapshots = [];
     for (const period of periods) {
-      const snapshot = sourceSnapshot(await usageSource.readPeriod({
+      const source = await usageSource.readPeriod({
         tenantId,
         periodStart: period.start,
         periodEnd: period.end,
-      }), at.instant);
+      });
+      // PostgreSQL observes while reading. Check each sample immediately so
+      // later periods cannot legitimize a future timestamp from an earlier read.
+      const completed = clockInstant(clock);
+      if (completed.milliseconds < at.milliseconds) invalid('PLATFORM_METERING_EVENT_WATERMARK_INVALID');
+      at = completed;
+      const snapshot = sourceSnapshot(source, at.instant);
       snapshots.push(Object.freeze({
         periodStart: period.start,
         periodEnd: period.end,
@@ -627,21 +650,15 @@ export function createPlatformMeteringService({
         ['sourceContext', 'tenantId', 'sourceEventId', 'eventType', 'occurredAt'],
         'PLATFORM_METERING_EVENT_INPUT_INVALID',
       );
-      const tenantId = requireTenantId(input.tenantId);
-      if (!isInternalUuid(input.sourceEventId)) {
-        invalid('PLATFORM_METERING_SOURCE_EVENT_ID_INVALID');
-      }
-      const dimension = EVENT_DIMENSION[input.eventType];
-      if (!dimension) invalid('PLATFORM_METERING_EVENT_TYPE_INVALID');
+      const { tenantId, occurredAt, eventType, sourceEventId } = input;
+      const { sourceEventKey: key, payloadDigest, dimension } = usageEventFingerprint({
+        tenantId, occurredAt, eventType, sourceEventId,
+      });
       const sourceDecision = await usageEventSourcePolicy.authorize(input.sourceContext, {
         tenantId,
-        eventType: input.eventType,
+        eventType,
       });
       if (sourceDecision !== true) invalid('PLATFORM_METERING_EVENT_SOURCE_DENIED');
-      const occurredAt = requireCanonicalInstant(
-        input.occurredAt,
-        'PLATFORM_METERING_EVENT_TIME_INVALID',
-      );
       const recorded = clockInstant(clock);
       if (Date.parse(occurredAt) > recorded.milliseconds) {
         invalid('PLATFORM_METERING_EVENT_TIME_INVALID');
@@ -649,13 +666,9 @@ export function createPlatformMeteringService({
       const period = periodAt(Date.parse(occurredAt));
       const receipt = await repository.recordEvent({
         tenantId,
-        sourceEventKey: sourceEventKey(tenantId, input.sourceEventId),
-        payloadDigest: eventPayloadDigest({
-          eventType: input.eventType,
-          dimension,
-          occurredAt,
-        }),
-        eventType: input.eventType,
+        sourceEventKey: key,
+        payloadDigest,
+        eventType,
         dimension,
         units: 1,
         occurredAt,
@@ -673,7 +686,7 @@ export function createPlatformMeteringService({
       return Object.freeze({
         status: receipt.status,
         tenantId,
-        eventType: input.eventType,
+        eventType,
         dimension,
         periodStart: period.start,
       });
