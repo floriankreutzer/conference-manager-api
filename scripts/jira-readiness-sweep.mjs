@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { Pool } from 'pg';
+import { validateRegisterFailure } from './jira-register-publisher.mjs';
 import { loadJiraWriterDatabaseConfig, assertJiraWriterIdentity } from './jira-register-publish.mjs';
 import { loadJiraReadinessIntegration, normalizeJiraHistoryObservation, reconcileJiraReadinessIssue } from './jira-readiness-write.mjs';
 import { collectJiraReadinessCandidates } from './jira-readiness-candidates.mjs';
@@ -50,10 +51,16 @@ export async function runJiraReadinessSweep({ env = process.env, write = console
     for (const issueKey of batch.issueKeys) {
       active();
       let historyObservation;
+      let registerFailure;
       let failurePhase = 'reconciliation';
       let receipt;
       try {
         const result = await execute({ ...integration, issueKey,
+          onRegisterFailure: value => {
+            registerFailure = undefined;
+            try { registerFailure = validateRegisterFailure(value); }
+            catch { failurePhase = 'diagnostic'; throw failure(); }
+          },
           onReadinessPhase: value => {
             if (!['register', 'promotion'].includes(value)) { failurePhase = 'diagnostic'; throw failure(); }
             failurePhase = value;
@@ -73,6 +80,7 @@ export async function runJiraReadinessSweep({ env = process.env, write = console
         // A failing issue cannot prevent other selected issues from making progress.
         // No false no-write claim: this record deliberately has no transition booleans.
         receipt = { issueKey, result: 'JIRA_READINESS_RUN_UNVERIFIED', failurePhase };
+        if (failurePhase === 'register' && registerFailure) receipt.registerFailure = registerFailure;
         active();
       }
       if (historyObservation) receipt.historyObservation = historyObservation;

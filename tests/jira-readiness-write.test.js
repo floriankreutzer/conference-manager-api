@@ -140,3 +140,12 @@ test('diagnostic values are snapshotted once before validation and cannot change
   assert.equal(reads, 1);
   assert.deepEqual(h.output, [{ ...confirmed, historyObservation }]);
 });
+
+test('manual readiness carries the real bounded register failure without a write outcome', async () => {
+  const h = harness();
+  h.pool.connect = async () => ({ query: async () => ({ rows: [{ locked: true, unlocked: true }] }), release() {} });
+  assert.equal(await runJiraReadiness({ ...h.options, publish: undefined,
+    fetchImpl: async () => new Response('x'.repeat(256 * 1024 + 1), { headers: { 'content-type': 'application/json' } }),
+  }), 1);
+  assert.deepEqual(h.output, [{ ...failed, registerFailure: 'response_bytes' }]);
+});
