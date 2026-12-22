@@ -32,3 +32,30 @@ passed separately. No production service, credential or migration was used.
 Require independent review, full CI, PostgreSQL and all browser/storage jobs
 before integration, then validate Main separately. Roll back the exact pins,
 manifest, lock and related tests together if necessary.
+
+## Follow-up from API PR 483
+
+The second manifest and lock match `a0b3581b7f1e7d9767b97a5cf164e0188ac24b2f`
+on top of the first qualification. S3 moves from 3.1193.0 to 3.1194.0.
+The installed CommonJS entry changes its version string. The application
+keeps the same endpoint, transport and credential restrictions.
+
+MSAL Node moves from 7.2.4 to 7.2.5 and MSAL Common from 16.18.0 to 16.18.1.
+The SDK changes authority discovery and client credential cache handling.
+The Microsoft 365 adapter requests only its fixed Graph scope. Customer and
+platform authentication use client secrets and keep the existing callback,
+nonce, PKCE and claims checks. A synthetic test with an offline transport
+now requires rejection of query and fragment suffixes before discovery.
+The old SDK failed the query case. The new SDK rejects both without I/O.
+
+The remaining version changes are transitive dependencies of MSAL Node.
+jsonwebtoken moves from 9.0.2 to 9.0.3, jws from 3.2.3 to 4.0.1 and jwa
+from 1.4.2 to 2.0.1. Application code does not import these packages directly.
+Eleven other entries gain registry and integrity metadata at unchanged
+versions. No package path or install script is added.
+
+On Node 22.24.0, the locked install with lifecycle scripts disabled, audit,
+dependency policy, architecture checks and 310 focused tests passed.
+These include installed SDK contracts, Microsoft 365, storage and rejection
+of both previous versions and ranges. The same integration checks and
+rollback procedure apply to this follow-up.

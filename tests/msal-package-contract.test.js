@@ -11,6 +11,27 @@ const TENANT_ID = '22222222-2222-4222-8222-222222222222';
 const LOGIN_ORIGIN = 'https://login.microsoftonline.com';
 const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+test('installed MSAL rejects authority queries and fragments before network discovery', async () => {
+  for (const suffix of ['?unexpected=1', '#unexpected']) {
+    let requests = 0;
+    async function rejectNetwork() {
+      requests += 1;
+      throw new Error('UNEXPECTED_NETWORK_DISCOVERY');
+    }
+    await assert.rejects(async () => {
+      const application = new ConfidentialClientApplication({
+        auth: {
+          clientId: CLIENT_ID, clientSecret: randomBytes(32).toString('hex'),
+          authority: `${LOGIN_ORIGIN}/organizations${suffix}`,
+        },
+        system: { networkClient: { sendGetRequestAsync: rejectNetwork, sendPostRequestAsync: rejectNetwork } },
+      });
+      await application.getAuthCodeUrl({ scopes: ['openid'], redirectUri: 'https://customer.example.test/callback' });
+    }, { errorCode: 'url_parse_error' });
+    assert.equal(requests, 0);
+  }
+});
+
 function fixture(platform = false,mode = null) {
   const authority = `${LOGIN_ORIGIN}/${platform ? TENANT_ID : 'organizations'}`;
   const publicOrigin = platform ? 'https://platform.example.test' : 'https://customer.example.test';
