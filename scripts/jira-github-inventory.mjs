@@ -2,15 +2,19 @@
 const REPOSITORIES = ['floriankreutzer/conference-manager', 'floriankreutzer/conference-manager-api'];
 const PAGE_SIZE = 100;
 const MAX_PAGES = 11;
-const MAX_BYTES = 4 * 1024 * 1024;
+export const GITHUB_INVENTORY_PAGE_BYTES = 4 * 1024 * 1024;
 
 function failure() {
   return new Error('GITHUB_INVENTORY_UNVERIFIED');
 }
 
 async function readJson(response) {
-  if (response.status !== 200 || response.redirected
-    || !response.headers.get('content-type')?.includes('application/json') || !response.body) throw failure();
+  const media = response.headers.get('content-type') ?? '';
+  if (response.status !== 200 || response.redirected || !response.body || media.length > 128
+    || !/^application\/json(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i.test(media)) {
+    response.body?.cancel().catch(() => {});
+    throw failure();
+  }
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
@@ -19,12 +23,12 @@ async function readJson(response) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_BYTES) throw failure();
+      if (size > GITHUB_INVENTORY_PAGE_BYTES) throw failure();
       chunks.push(value);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks)));
   } finally {
-    await reader.cancel().catch(() => {});
+    reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }
@@ -41,7 +45,20 @@ function normalize(pr, repository) {
 }
 
 /** Enumerates all states without search-index filtering. Never infers merged or readiness. */
-export async function collectGithubPrInventory({ token, fetchImpl = fetch } = {}) {
+export function collectGithubPrInventory(options = {}) {
+  return collect(options);
+}
+
+// The second pass still contacts GitHub for every page, including both empty
+// terminal pages. No caller-supplied cache, cross-issue reuse or stale fallback.
+export async function beginGithubPrInventory({ token, fetchImpl = fetch } = {}) {
+  const options = { token, fetchImpl };
+  const pages = new Map();
+  const inventory = await collect(options, pages);
+  return { inventory, recollect: () => collect(options, null, pages) };
+}
+
+async function collect({ token, fetchImpl = fetch }, remember, previous) {
   if (typeof token !== 'string' || token.length < 10 || token.length > 4096 || /\s/.test(token)) throw failure();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45000);
@@ -54,21 +71,34 @@ export async function collectGithubPrInventory({ token, fetchImpl = fetch } = {}
       let complete = false;
       for (let page = 1; page <= MAX_PAGES; page += 1) {
         const url = `https://api.github.com/repos/${repository}/pulls?state=all&sort=created&direction=asc&per_page=100&page=${page}`;
+        const saved = previous?.get(url);
         const response = await fetchImpl(url, {
           method: 'GET', redirect: 'error', signal: controller.signal,
           headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`,
-            'X-GitHub-Api-Version': '2022-11-28' },
+            'X-GitHub-Api-Version': '2022-11-28',
+            ...(remember || previous ? { 'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity' } : {}),
+            ...(saved ? { 'If-None-Match': saved.tag } : {}) },
         });
-        const data = await readJson(response);
-        if (!Array.isArray(data) || data.length > PAGE_SIZE) throw failure();
-        for (const raw of data) {
-          const pr = normalize(raw, repository);
+        const tag = response.headers.get('etag');
+        let rows;
+        if (response.status === 304) {
+          if (!saved || tag !== saved.tag || response.redirected || response.body) throw failure();
+          rows = structuredClone(saved.rows);
+        } else {
+          const data = await readJson(response);
+          if (!Array.isArray(data) || data.length > PAGE_SIZE) throw failure();
+          rows = data.map(raw => normalize(raw, repository));
+          if (remember && rows.length && typeof tag === 'string' && /^"[a-f0-9]{64}"$/.test(tag)) {
+            remember.set(url, { tag, rows: structuredClone(rows) });
+          }
+        }
+        for (const pr of rows) {
           if (seen.has(pr.number) || seen.size >= 1000) throw failure();
           seen.add(pr.number);
           pullRequests.push(pr);
         }
         // Request an empty terminal page instead of trusting absent/malformed Link headers.
-        if (data.length === 0) { complete = true; break; }
+        if (rows.length === 0) { complete = true; break; }
       }
       if (!complete || controller.signal.aborted) throw failure();
       inventories.push({ repository, authenticated: true, complete: true, nextPage: null,
@@ -79,6 +109,7 @@ export async function collectGithubPrInventory({ token, fetchImpl = fetch } = {}
     // Neither token, provider payload nor transport error is propagated.
     throw failure();
   } finally {
+    controller.abort();
     clearTimeout(timer);
   }
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { collectGithubPrInventory } from '../scripts/jira-github-inventory.mjs';
+import { beginGithubPrInventory, collectGithubPrInventory } from '../scripts/jira-github-inventory.mjs';
 
 const token = 'test-only-credential';
 const repos = ['floriankreutzer/conference-manager', 'floriankreutzer/conference-manager-api'];
@@ -61,4 +61,87 @@ test('transport exception is redacted', async () => {
 test('rejects oversized response', async () => {
   await assert.rejects(collectGithubPrInventory({ token, fetchImpl: async () => response('x'.repeat(4194304)) }),
     { message: 'GITHUB_INVENTORY_UNVERIFIED' });
+});
+
+test('fresh per-page revalidation is isolated from callers and always checks terminal pages', async () => {
+  const calls = [];
+  const tag = '"' + 'a'.repeat(64) + '"';
+  const { inventory, recollect } = await beginGithubPrInventory({ token, fetchImpl: async (url, { headers }) => {
+    calls.push(url);
+    const repo = repos.find(name => url.includes(`/repos/${name}/`));
+    assert.equal(headers['Cache-Control'], 'no-cache');
+    assert.equal(headers['Accept-Encoding'], 'identity');
+    if (!url.endsWith('page=1')) {
+      assert.equal(headers['If-None-Match'], undefined);
+      return response([]);
+    }
+    if (calls.length > 4) {
+      assert.equal(headers['If-None-Match'], tag);
+      if (repo === repos[0]) return new Response(null, { status: 304, headers: { etag: tag } });
+      return response([pr(repo, 2)]);
+    }
+    return new Response(JSON.stringify([pr(repo)]), { headers: { etag: tag, 'content-type': 'application/json' } });
+  } });
+  inventory.pullRequests[0].number = 999;
+  const fresh = await recollect();
+  assert.deepEqual(calls.slice(4), calls.slice(0, 4));
+  assert.deepEqual(fresh.pullRequests.map(row => row.number), [1, 2]);
+  assert.equal(JSON.stringify(fresh).includes(tag), false);
+});
+
+test('reject unsolicited, mismatched and weak 304s and never fall back to stale rows after errors', async () => {
+  const tag = '"' + 'b'.repeat(64) + '"';
+  for (const [first, second, status] of [[tag, '"other"', 304], [tag, '', 304], ['W/' + tag, 'W/' + tag, 304],
+    ['*', '*', 304], [tag, tag, 403], [tag, tag, 500]]) {
+    let calls = 0;
+    const { recollect } = await beginGithubPrInventory({ token, fetchImpl: async (url, { headers }) => {
+      if (++calls > 4) {
+        assert.equal(headers['If-None-Match'], first === tag ? tag : undefined);
+        return new Response(null, { status, headers: { etag: second } });
+      }
+      const repo = repos.find(name => url.includes(`/repos/${name}/`));
+      return new Response(JSON.stringify(url.endsWith('page=1') ? [pr(repo)] : []),
+        { headers: { etag: first, 'content-type': 'application/json' } });
+    } });
+    await assert.rejects(recollect(), { message: 'GITHUB_INVENTORY_UNVERIFIED' });
+    assert.equal(calls, 5);
+  }
+  await assert.rejects(beginGithubPrInventory({ token, fetchImpl: async () =>
+    new Response(null, { status: 304, headers: { etag: tag } }) }), { message: 'GITHUB_INVENTORY_UNVERIFIED' });
+});
+
+test('only strict JSON and well-formed UTF-8 count as validated inventory data', async () => {
+  const valid = Buffer.from(JSON.stringify([pr(repos[0])]));
+  const invalid = Buffer.from(valid);
+  invalid[invalid.indexOf('sample')] = 255;
+  for (const [media, body] of [['application/jsonp', valid], ['text/plain; application/json', valid],
+    ['application/json, application/json', valid], ['application/json; charset=utf-16', valid],
+    ['application/json; charset=utf-8; charset=utf-8', valid], ['application/json', invalid],
+    ['application/json', Buffer.concat([Buffer.from([239, 187, 191]), valid])]]) {
+    let count = 0;
+    await assert.rejects(collectGithubPrInventory({ token, fetchImpl: async () => ++count === 1
+      ? new Response(body, { headers: { 'content-type': media } }) : response([]) }), { message: 'GITHUB_INVENTORY_UNVERIFIED' });
+    assert.equal(count, 1);
+  }
+});
+
+test('inventory checks the decoded byte limit on valid multibyte pages and cancels stalled cleanup', async () => {
+  const data = JSON.stringify([{ ...pr(repos[0]), title: 'ä' }]);
+  const headers = { 'content-type': 'Application/JSON; charset=UTF-8' };
+  const page = Buffer.from(data.padEnd(4194304 - 1));
+  assert.equal(page.length, 4194304);
+  let count = 0;
+  const ok = await collectGithubPrInventory({ token,
+    fetchImpl: async () => ++count === 1 ? new Response(page, { headers }) : response([]) });
+  assert.equal(ok.pullRequests[0].title, 'ä');
+  for (const status of [200, 403, 415]) {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(controller) { controller.enqueue(page); controller.enqueue(Buffer.from(' ')); },
+      cancel() { cancelled = true; return new Promise(() => {}); },
+    });
+    await assert.rejects(collectGithubPrInventory({ token, fetchImpl: async () =>
+      new Response(body, status === 415 ? { status: 200 } : { status, headers }) }), { message: 'GITHUB_INVENTORY_UNVERIFIED' });
+    assert.ok(cancelled);
+  }
 });

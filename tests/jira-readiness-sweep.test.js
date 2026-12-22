@@ -244,3 +244,26 @@ test('automatic workflow has a protected hourly main-only entry and gates all pr
   assert.ok(workflow.indexOf('CM_JIRA_WRITER_API_TOKEN:') > workflow.indexOf('run: npm ci'));
   for (const line of workflow.split('\n').filter(value => value.includes('uses:'))) assert.match(line, /@[a-f0-9]{40} /);
 });
+
+test('real register publisher and lock propagate only bounded failures to the affected sweep receipt', async () => {
+  const h = harness();
+  h.pool.connect = async () => { throw new Error('private database details'); };
+  assert.equal(await runJiraReadinessSweep({ ...h.options, execute: options =>
+    options.issueKey === 'CO-1' ? reconcileJiraReadinessIssue(options) : receipt }), 1);
+  assert.deepEqual(h.output[0].receipts, [{ issueKey: 'CO-1', result: 'JIRA_READINESS_RUN_UNVERIFIED',
+    failurePhase: 'register', registerFailure: 'issue_lock' }, { issueKey: 'CO-2', ...receipt }]);
+});
+
+test('invalid register diagnostics erase prior observations and cannot leak provider fields', async () => {
+  const h = harness();
+  assert.equal(await runJiraReadinessSweep({ ...h.options, execute: options => reconcileJiraReadinessIssue(options, {
+    publish: async ({ issueKey, onRegisterFailure }) => {
+      if (issueKey === 'CO-2') return registered;
+      onRegisterFailure('total_bytes');
+      onRegisterFailure({ stage: 'private' });
+      throw new Error('private');
+    }, promote: async () => receipt,
+  }) }), 1);
+  assert.deepEqual(h.output[0].receipts, [{ issueKey: 'CO-1', result: 'JIRA_READINESS_RUN_UNVERIFIED',
+    failurePhase: 'diagnostic' }, { issueKey: 'CO-2', ...receipt }]);
+});

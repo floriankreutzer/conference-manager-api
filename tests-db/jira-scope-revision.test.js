@@ -90,6 +90,29 @@ test('PostgreSQL scope revision: immutable authority, conditional writes, least 
     assert.equal(receipts.rows[0].task_id, '801-1');
   });
 
+  await t.test('conditional revision still rechecks terminal pages, decision, identity and stored scope', async () => {
+    const fixture = await enroll(890);
+    const tag = '"' + 'd'.repeat(64) + '"';
+    let validated = 0;
+    const result = await invoke(fixture, { fetchImpl: async (url, request) => {
+      if (request.headers['If-None-Match']) {
+        assert.equal(request.headers['If-None-Match'], tag);
+        assert.equal(new URL(url).origin, 'https://api.github.com');
+        assert.equal(new URL(url).searchParams.get('page'), '1');
+        validated++;
+        return new Response(null, { status: 304, headers: { etag: tag } });
+      }
+      const response = await fixture.options.fetchImpl(url, request);
+      if (new URL(url).origin === 'https://api.github.com') response.headers.set('etag', tag);
+      return response;
+    } });
+    assert.equal(result.result, 'JIRA_SCOPE_REVISION_CONFIRMED');
+    assert.equal(validated, 2);
+    assert.equal(fixture.state.inventoryReads, 6);
+    assert.equal(fixture.state.puts.length, 1);
+    assert.deepEqual((await provenance(fixture)).decision, fixture.proof);
+  });
+
   await t.test('duplicate dispatch retains original provenance without another HTTP write', async () => {
     const fixture = await enroll(802);
     await invoke(fixture);

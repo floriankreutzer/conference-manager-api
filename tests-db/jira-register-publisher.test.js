@@ -23,6 +23,7 @@ function provider(number, options = {}) {
     const url = new URL(raw);
     assert.equal(request.redirect === 'error' || request.redirect === 'manual', true);
     if (url.origin === 'https://api.github.com') {
+      if (state.inventory) return state.inventory(url, request);
       state.githubReads++;
       const repository = repositories.find(repo => url.pathname === `/repos/${repo}/pulls`);
       assert.ok(repository);
@@ -63,10 +64,49 @@ function provider(number, options = {}) {
       return state.property === null ? new Response(null, { status: 404 })
         : json({ key: JIRA_REGISTER_PROPERTY, value: state.property });
     }
-    return json({ id: issueId, key: issueKey, fields: { project: { key: 'CO' }, status: { name: state.issueStatus },
-      updated: '2026-11-07T10:00:00.000+0000' } });
+    const issue = { id: issueId, key: issueKey, fields: { project: { key: 'CO' }, status: { name: state.issueStatus },
+      updated: '2026-11-07T10:00:00.000+0000' } };
+    if (state.issueBytes) return padded(issue, state.issueBytes);
+    return json(issue);
   };
-  return { state, binding, invoke: pool => publishJiraRegister({ ...config, pool, fetchImpl }) };
+  return { state, binding, invoke: pool => publishJiraRegister({ ...config, pool, fetchImpl,
+    onRegisterFailure: phase => { state.failure = phase; } }) };
+}
+
+function padded(value, bytes, headers = {}) {
+  const data = JSON.stringify(value);
+  return new Response(data.padEnd(bytes), { headers: { 'content-type': 'application/json', ...headers } });
+}
+
+// Five non-empty pages across both repositories, with a fresh terminal read for each.
+// Every decoded page fits 4 MiB. Only the aggregate or pre-claim reserve can fail.
+function largeProvider(number, bytes, conditional = false) {
+  const mock = provider(number, { issueBytes: 512 });
+  const state = mock.state;
+  state.validations = 0;
+  state.inventory = (url, request) => {
+    const index = repositories.findIndex(repo => url.pathname === `/repos/${repo}/pulls`);
+    assert.notEqual(index, -1);
+    const page = Number(url.searchParams.get('page'));
+    const offset = index * 3 + page - 1;
+    const second = state.githubReads++ >= 7;
+    const tag = '"' + String(offset).padStart(64, '0') + '"';
+    if (page > 3 - index) {
+      assert.equal(request.headers['If-None-Match'], undefined);
+      return json([]);
+    }
+    if (request.headers['If-None-Match']) {
+      assert.ok(conditional && second);
+      assert.equal(request.headers['If-None-Match'], tag);
+      state.validations++;
+      return new Response(null, { status: 304, headers: { etag: tag } });
+    }
+    const size = Math.floor(bytes / 5) + Number(offset < bytes % 5);
+    return padded([{ number: page, title: `CO-${number} work`, draft: true, state: 'open',
+      base: { repo: { full_name: repositories[index] } }, head: { sha: 'a'.repeat(40), ref: 'branch' } }],
+    size, conditional ? { etag: tag } : {});
+  };
+  return mock;
 }
 
 test('PostgreSQL-backed register publisher: conditional writes, durable claims and task recovery', async t => {
@@ -96,6 +136,31 @@ test('PostgreSQL-backed register publisher: conditional writes, durable claims a
     assert.equal(initial.state.property.version, 2);
     assert.equal(initial.state.property.entries.length, 4);
     assert.equal(initial.state.puts, 2);
+  });
+
+  await t.test('two full inventories above the old transfer threshold revalidate every page before one write', async () => {
+    const mock = largeProvider(21, 16838343, true);
+    assert.deepEqual(await mock.invoke(pool), { result: 'JIRA_REGISTER_CONFIRMED', writeSubmitted: true, readinessAuthorized: false });
+    assert.equal(mock.state.githubReads, 14);
+    assert.equal(mock.state.validations, 5);
+    assert.equal(mock.state.puts, 1);
+    assert.equal((await journal.read(mock.binding)).scope.entries.length, 5);
+  });
+
+  await t.test('exact reserve permits a write, insufficient reserve and aggregate overflow never claim', async () => {
+    // Two 512-byte Jira responses, four empty pages, two absent properties with no body.
+    const available = 32 * 1024 * 1024 - 1024 - 8;
+    const exact = (available - 7 * 256 * 1024) / 2;
+    const boundary = largeProvider(22, exact);
+    assert.equal((await boundary.invoke(pool)).result, 'JIRA_REGISTER_CONFIRMED');
+    assert.equal(boundary.state.puts, 1);
+    for (const [id, bytes, phase] of [[23, exact + 1, 'write_reserve'], [24, available / 2 + 1, 'total_bytes']]) {
+      const mock = largeProvider(id, bytes);
+      await assert.rejects(mock.invoke(pool), failure);
+      assert.equal(mock.state.failure, phase);
+      assert.equal(mock.state.puts, 0);
+      assert.equal(await journal.read(mock.binding), null);
+    }
   });
 
   await t.test('a queued task survives restart and is observed without resubmission', async () => {
