@@ -244,7 +244,7 @@ durable one-time challenges remain mandatory, especially for zero-counter keys.
 
 ## Dependency assessment
 
-The adapter uses exact-pinned `@simplewebauthn/server` 14.0.3 (MIT, Node >=20) through
+The adapter uses exact-pinned `@simplewebauthn/server` 14.2.1 (MIT, Node >=22) through
 its public server/helper exports. It is an actively maintained standards-focused
 verifier rather than a custom implementation of WebAuthn cryptography/CBOR.
 Its transitive CBOR/ASN.1/X.509 dependencies increase the locked dependency tree;

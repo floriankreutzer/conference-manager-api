@@ -17,6 +17,10 @@ test('runtime dependency approval rejects version drift, ranges, missing and ext
     const missingPasskey = { ...manifest.dependencies };
     delete missingPasskey['@simplewebauthn/server'];
     for (const dependencies of [
+      { ...manifest.dependencies, '@aws-sdk/client-s3': '3.1187.0' },
+      { ...manifest.dependencies, '@simplewebauthn/server': '14.2.0' },
+      { ...manifest.dependencies, '@aws-sdk/client-s3': '^3.1193.0' },
+      { ...manifest.dependencies, '@simplewebauthn/server': '^14.2.1' },
       { ...manifest.dependencies, '@azure/msal-node': '7.1.2' },
       { ...manifest.dependencies, '@aws-sdk/client-s3': '3.1164.0' },
       { ...manifest.dependencies, '@simplewebauthn/server': '14.0.3' },
