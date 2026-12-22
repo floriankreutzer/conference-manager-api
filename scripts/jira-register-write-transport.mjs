@@ -1,5 +1,5 @@
 import { canonicalJiraRegister } from './jira-register-journal.mjs';
-import { JIRA_REGISTER_PROPERTY, readJiraRegister } from './jira-register-reader.mjs';
+import { JIRA_REGISTER_PROPERTY, JIRA_REGISTER_RESPONSE_BYTES, readJiraRegister } from './jira-register-reader.mjs';
 
 const failure = () => new Error('JIRA_REGISTER_WRITE_UNVERIFIED');
 const TASK_ID = /^[a-zA-Z0-9-]{1,100}$/;
@@ -26,7 +26,7 @@ async function json(response) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 256 * 1024) throw failure();
+      if (bytes > JIRA_REGISTER_RESPONSE_BYTES) throw failure();
       chunks.push(value);
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));

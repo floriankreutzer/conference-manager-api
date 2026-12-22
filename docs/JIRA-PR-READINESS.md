@@ -366,6 +366,23 @@ installed by this source. Controlled manual readiness remains available as a fal
 
 HTTP work has a 55-second cancellation budget, 128 requests and 32 MiB, with
 the existing per-provider limits and a 15-second write/observation transport bound.
+The append and manual revision publishers request every page independently on both passes. Only
+nonempty pages with a strong quoted 64-character lowercase hexadecimal ETag
+can use conditional GET within this one locked invocation. The same URL, token,
+representation and fresh validation are required. Only a bodyless 304 with the
+identical tag reuses the private normalized page. A 200 is validated anew. Both
+empty terminal pages are fetched again. There is no persistent cache, stale
+fallback or exemption from drift checks. The inventory reader accepts only
+UTF-8 JSON with an optional UTF-8 charset, rejects malformed bytes and cancels
+unread responses without waiting on provider cleanup.
+Without supported validators, full responses still count against the same cap.
+
+Before preparing a changed register each publisher requires eight remaining
+requests and 1.75 MiB for seven possible 256 KiB JSON reads (three issue/property
+pairs plus task status). The conditional PUT response body is cancelled. This
+reserve does not guarantee completion before timeout or authorize replay.
+An unchanged proposal needs no dispatch reserve.
+
 The injected operator pool must retain validated TLS and bounded connection/query
 timeouts. In-flight SQL settles under its own timeouts; cancellation does not prove
 that it rolled back. A deadline exceeded during SQL cannot return success or start
@@ -545,7 +562,8 @@ source comment is deleted. It cannot adopt another decision's pending claim.
 
 All HTTP remains bounded by 55 seconds, 128 requests and 32 MiB, with 15-second
 decision reads and 64-KiB decision/current-user responses; existing register/task
-and GitHub response caps remain unchanged. Only fixed result codes, booleans and
+and GitHub response caps remain unchanged. The same conditional inventory
+revalidation and pre-claim reserve as append apply. Only fixed result codes, booleans and
 the manual revision runner's closed `failurePhase` labels are logged;
 private decision text, identities and credentials stay out of logs and
 artifacts. Every outcome retains `readinessAuthorized=false`; errors do not claim
@@ -751,6 +769,11 @@ Each unverified issue receipt includes a fixed `failurePhase`: `register` or
 `promotion` identifies the stage reached by the shared trusted composition;
 `reconciliation` means it failed before a stage was observed; `receipt` identifies
 invalid returned result data; `diagnostic` identifies a rejected observation.
+For a failed register publication the manual readiness runner and the affected
+sweep receipt can also include a closed `registerFailure` stage. This identifies
+the lock, source, journal, comparison or write step, or a specific publisher
+limit (`requests`, `response_bytes`, `total_bytes`, `write_reserve`, `deadline`).
+It contains no payloads, headers, URLs or submission claims.
 These markers locate where failure surfaced, not its underlying cause or whether
 an external write occurred. When the transition history reader emits an observation,
 the receipt also includes its separately validated `historyObservation` (`phase`, `outcome`,

@@ -9,7 +9,7 @@ export class JiraRegisterReadError extends Error {
   }
 }
 const failure = () => new JiraRegisterReadError();
-const MAX_BYTES = 256 * 1024;
+export const JIRA_REGISTER_RESPONSE_BYTES = 256 * 1024;
 
 async function json(response) {
   if (response.status !== 200 || response.redirected || !response.body
@@ -22,7 +22,7 @@ async function json(response) {
       const { value, done } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_BYTES) throw failure();
+      if (bytes > JIRA_REGISTER_RESPONSE_BYTES) throw failure();
       chunks.push(value);
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));

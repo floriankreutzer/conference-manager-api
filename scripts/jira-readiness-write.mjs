@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { Pool } from 'pg';
 import { loadJiraWriterDatabaseConfig, assertJiraWriterIdentity } from './jira-register-publish.mjs';
-import { publishJiraRegister } from './jira-register-publisher.mjs';
+import { publishJiraRegister, validateRegisterFailure } from './jira-register-publisher.mjs';
 import { promoteJiraReadiness } from './jira-readiness-promoter.mjs';
 
 const failure = () => new Error('JIRA_READINESS_RUN_UNVERIFIED');
@@ -65,6 +65,7 @@ export async function runJiraReadiness({ env = process.env, write = console.log,
   let failed = false;
   let report;
   let historyObservation;
+  let registerFailure;
   const controller = new AbortController();
   try {
     const config = loadJiraReadinessConfig(env);
@@ -73,6 +74,10 @@ export async function runJiraReadiness({ env = process.env, write = console.log,
     await assertJiraWriterIdentity(pool);
     if (failed) throw failure();
     const options = { ...config.integration, pool,
+      onRegisterFailure: value => {
+        registerFailure = undefined;
+        registerFailure = validateRegisterFailure(value);
+      },
       onHistoryObservation: value => { historyObservation = normalizeJiraHistoryObservation(value); }, fetchImpl: (url, request) => {
       if (failed || controller.signal.aborted) throw failure();
       return fetchImpl(url, { ...request, signal: AbortSignal.any([controller.signal, request.signal]) });
@@ -85,6 +90,7 @@ export async function runJiraReadiness({ env = process.env, write = console.log,
     try { await pool?.end(); } catch { failed = true; }
   }
   if (failed) report = { result: 'JIRA_READINESS_RUN_UNVERIFIED' };
+  if (failed && registerFailure) report.registerFailure = registerFailure;
   if (historyObservation) report.historyObservation = historyObservation;
   // Errors never assert that an external write did not happen.
   try { write(JSON.stringify(report)); } catch { return 1; }
